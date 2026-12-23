@@ -53,7 +53,7 @@ button,input{font:inherit;padding:10px 14px;margin:4px;border-radius:8px;border:
 <script>
 const $=id=>document.getElementById(id);
 const PRIZES=['Top 5','Corners','Top line','Middle line','Bottom line','Full House'];
-const ADMIN_HASH='086a7a12c45bc425ec04e28fbf5dbeefee0039aad282e4f978ca42ee510e0379';
+const ADMIN_HASH='e1bd34e2af023cb77858ed04d553bd0ff3cbaa3217f17fa46212d76b6051af72';
 let seen=null,seenRound=0,popTimer,auto=null;
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
