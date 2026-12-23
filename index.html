@@ -72,12 +72,19 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .playing.many #tickets .g{margin-top:1px}
 .playing.many #tickets .g>button{min-height:31px;font-size:1.05rem}
 .playing.many #claimbar button{padding:4px 7px;font-size:.75rem}
+#players h3{margin:14px 0 4px;font-size:1rem;text-align:left}
+.pl{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 10px;margin:6px 0;text-align:left}
+.pl.wait{border:2px solid var(--accent)}
+.pl .info{flex:1;min-width:0;overflow-wrap:anywhere}
+.pl .info b{display:block}.pl .info small{opacity:.75}
+.pl button{margin:0;padding:8px 10px;font-size:.85rem;flex:none}
+.pl button.yes{background:#2b8a3e;border-color:#2b8a3e;color:#fff;font-weight:700}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 22</small>
+<small>Version 23</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -246,14 +253,21 @@ function update(){
   pending();
   who(names());
   const list=$('players');list.innerHTML='';
-  Object.entries(room.players).forEach(([id,p])=>{
-    const d=document.createElement('div');
-    d.append(p.name+(p.ok?' ✓ joined with '+plural(p.tickets.length)+' ':' wants to join with '+plural(howMany(p.want))+' '));
-    if(!p.ok&&running())d.append('(watching, game running) ');
-    else if(!p.ok)d.append(button('✅ Confirm '+plural(howMany(p.want)),()=>{p.ok=true;deal(p);update();broadcast()}));
+  const all=Object.entries(room.players),waiting=all.filter(([,p])=>!p.ok),joined=all.filter(([,p])=>p.ok);
+  const card=([id,p])=>{
+    const d=document.createElement('div');d.className='pl'+(p.ok?'':' wait');
+    const info=document.createElement('div');info.className='info';
+    const name=document.createElement('b');name.textContent=p.name;
+    const sub=document.createElement('small');
+    sub.textContent='🎟️ '+plural(p.ok?p.tickets.length:howMany(p.want))+(!p.ok&&running()?' · watching, game running':'');
+    info.append(name,sub);d.append(info);
+    if(!p.ok&&!running()){const yes=button('✅ Confirm',()=>{p.ok=true;deal(p);update();broadcast()});yes.className='yes';d.append(yes)}
     d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];room.claims=(room.claims||[]).filter(x=>x.id!==id);update();broadcast()}));
     list.append(d);
-  });
+  };
+  const head=text=>{const h=document.createElement('h3');h.textContent=text;list.append(h)};
+  if(waiting.length){head('⏳ Waiting for you ('+waiting.length+')');waiting.forEach(card)}
+  if(joined.length){head('✅ Joined ('+joined.length+') · 🎟️ '+plural(joined.reduce((n,[,p])=>n+p.tickets.length,0)));joined.forEach(card)}
 }
 const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>conns[id]?.send(stateFor(p)));
 function startAdmin(){
