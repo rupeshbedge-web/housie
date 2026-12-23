@@ -38,12 +38,18 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 @keyframes zoom{0%{transform:scale(.2) rotate(-20deg);opacity:0}70%{transform:scale(1.15) rotate(5deg)}100%{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.zoom{animation:none}}
 .claim{border:3px solid var(--accent);border-radius:12px;padding:6px;margin:8px 0}
+.claim .g>div{min-height:48px;font-weight:700}
+.claim .g>.good{background:#2b8a3e;color:#fff}
+.claim .g>.bad{background:#c92a2a;color:#fff}
+.claim .g>.miss{border:3px dashed #f08c00}
+.verdict{font-weight:800;font-size:1.15rem;border-radius:8px;padding:8px;color:#fff;background:#c92a2a}
+.verdict.yes{background:#2b8a3e}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 13</small>
+<small>Version 14</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -213,6 +219,11 @@ function startAdmin(){
   $('admin').hidden=false;update();say('Opening room…');
   hostRoom();
 }
+/* Numbers a prize needs. Top 5 has no fixed set: any 5 will do */
+function needed(t,prize){
+  const row=r=>t.slice(r*9,r*9+9).filter(Boolean);
+  return {'Corners':[row(0)[0],row(0)[4],row(2)[0],row(2)[4]],'Top line':row(0),'Middle line':row(1),'Bottom line':row(2),'Full House':t.filter(Boolean)}[prize]||null;
+}
 function hostRoom(){
   const peer=new Peer('housie-room-'+room.code);
   peer.on('open',()=>say('Room code: '+room.code+'. Keep this page open.'));
@@ -225,12 +236,12 @@ function hostRoom(){
       conns[d.id]=c;
       update();c.send(stateFor(p));
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
-      const t=p.ticket,row=r=>t.slice(r*9,r*9+9).filter(Boolean);
-      const good=n=>d.marked.includes(n)&&room.called.includes(n);
-      const need={'Corners':[row(0)[0],row(0)[4],row(2)[0],row(2)[4]],'Top line':row(0),'Middle line':row(1),'Bottom line':row(2),'Full House':t.filter(Boolean)}[d.prize];
-      const won=d.prize==='Top 5'?t.filter(Boolean).filter(good).length>=5:need.every(good);
+      const t=p.ticket,marks=(Array.isArray(d.marked)?d.marked:[]).filter(n=>n&&t.includes(n));
+      const good=n=>marks.includes(n)&&room.called.includes(n);
+      const need=needed(t,d.prize);
+      const won=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
       room.claims=room.claims||[];
-      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won});navigator.vibrate?.(300);update();broadcast()}
+      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won,marked:marks});navigator.vibrate?.(300);update();broadcast()}
       c.send({type:'wait'});
     }
   }));
@@ -251,10 +262,30 @@ function pending(){
   (room.claims||[]).forEach((x,k)=>{
     const p=room.players[x.id];if(!p)return;
     const d=document.createElement('div');d.className='claim';
-    const h=document.createElement('p');h.textContent='✋ '+p.name+' claims '+x.prize+(x.ok?' — ✅ check says correct':' — ❌ check says not complete');
+    const line=(text,cls)=>{const e=document.createElement('p');e.textContent=text;if(cls)e.className=cls;return e};
+    const marks=x.marked||[],need=needed(p.ticket,x.prize),called=n=>room.called.includes(n);
+    const good=marks.filter(called),wrong=marks.filter(n=>!called(n));
+    const miss=need?need.filter(n=>!(marks.includes(n)&&called(n))&&!wrong.includes(n)):[];
+    const h=line('✋ '+p.name+' claims '+x.prize);
+    const v=line(x.ok?'✅ CORRECT claim':'❌ WRONG claim','verdict'+(x.ok?' yes':''));
     const t=document.createElement('div');t.className='g t';
-    p.ticket.forEach(n=>{const c=document.createElement('div');c.textContent=n||'';if(n&&room.called.includes(n))c.className='on';t.append(c)});
-    d.append(h,t,button('👍 Approve',()=>decide(k,true)),button('👎 Reject',()=>decide(k,false)));
+    p.ticket.forEach(n=>{
+      const c=document.createElement('div');
+      if(n){
+        if(wrong.includes(n)){c.className='bad';c.textContent=n+' ✗'}
+        else if(good.includes(n)){c.className='good';c.textContent=n+' ✓'}
+        else{c.textContent=n;if(miss.includes(n))c.className='miss'}
+      }
+      t.append(c);
+    });
+    const why=[];
+    if(wrong.length)why.push(line('🔴 Marked but NOT called: '+wrong.join(', ')));
+    const unmarked=miss.filter(called),notCalled=miss.filter(n=>!called(n));
+    if(unmarked.length)why.push(line('🟠 Called but not marked: '+unmarked.join(', ')));
+    if(notCalled.length)why.push(line('🟠 Needed, not called yet: '+notCalled.join(', ')));
+    if(!need&&good.length<5)why.push(line('🟠 Only '+good.length+' of 5 correct marks'));
+    const key=document.createElement('p');key.style.fontSize='.8rem';key.textContent='Green ✓ correct · Red ✗ wrong · Orange dashes = needed for this prize';
+    d.append(h,v,t,key,...why,button('👍 Approve',()=>decide(k,true)),button('👎 Reject',()=>decide(k,false)));
     box.append(d);
   });
 }
