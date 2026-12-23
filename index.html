@@ -43,7 +43,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 11</small>
+<small>Version 13</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -55,6 +55,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <section id="game" hidden>
 <p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label></p>
 <div id="num">–</div>
+<p id="who"></p>
 <p id="dialog"></p>
 <p id="recent"></p>
 <div id="admin" hidden>
@@ -187,22 +188,26 @@ function show(called,winners,round){
 function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
 
 /* Admin */
-const stateFor=p=>({type:'state',called:room.called,winners:room.winners,ticket:p.ticket,no:p.no,name:p.name,color:p.color,round:room.round});
+const running=()=>room.called.length>0&&!room.winners['Full House'];
+const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),ticket:p.ticket,no:p.no,name:p.name,color:p.color,round:room.round});
 function update(){
   store('housie-admin2',room);
   show(room.called,room.winners,room.round);
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
   pending();
+  who(names());
   const list=$('players');list.innerHTML='';
   Object.entries(room.players).forEach(([id,p])=>{
     const d=document.createElement('div');
     d.append(p.name+(p.ok?' ✓ joined ':' wants to join '));
-    if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();p.color=color();p.no='A'+String(++room.count).padStart(2,'0');conns[id]?.send(stateFor(p));update()}));
-    d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];room.claims=(room.claims||[]).filter(x=>x.id!==id);update()}));
+    if(!p.ok&&running())d.append('(watching, game running) ');
+    else if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();p.color=color();p.no='A'+String(++room.count).padStart(2,'0');update();broadcast()}));
+    d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];room.claims=(room.claims||[]).filter(x=>x.id!==id);update();broadcast()}));
     list.append(d);
   });
 }
-const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>{if(p.ok)conns[id]?.send(stateFor(p))});
+const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>conns[id]?.send(stateFor(p)));
 function startAdmin(){
   room=load('housie-admin2')||{code:rand(),called:[],winners:{},players:{},round:1,count:0};
   $('admin').hidden=false;update();say('Opening room…');
@@ -218,15 +223,14 @@ function hostRoom(){
     if(d.type==='join'){
       if(!p)p=room.players[d.id]={name:String(d.name).slice(0,20),ok:false};
       conns[d.id]=c;
-      if(p.ok)c.send(stateFor(p));
-      update();
+      update();c.send(stateFor(p));
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
       const t=p.ticket,row=r=>t.slice(r*9,r*9+9).filter(Boolean);
       const good=n=>d.marked.includes(n)&&room.called.includes(n);
       const need={'Corners':[row(0)[0],row(0)[4],row(2)[0],row(2)[4]],'Top line':row(0),'Middle line':row(1),'Bottom line':row(2),'Full House':t.filter(Boolean)}[d.prize];
       const won=d.prize==='Top 5'?t.filter(Boolean).filter(good).length>=5:need.every(good);
       room.claims=room.claims||[];
-      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won});navigator.vibrate?.(300);update()}
+      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won});navigator.vibrate?.(300);update();broadcast()}
       c.send({type:'wait'});
     }
   }));
@@ -254,6 +258,7 @@ function pending(){
     box.append(d);
   });
 }
+function who(list){$('who').textContent='👥 In the game ('+list.length+'): '+(list.join(', ')||'no one yet')}
 function callOne(){
   if(room.claims?.length)return say('Check the claim first: Approve or Reject.');
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
@@ -284,6 +289,12 @@ $('share').onclick=()=>{
 
 /* Player */
 function render(s){
+  who(s.who);
+  if(s.watch){
+    show(s.called,s.winners,s.round);$('player').hidden=true;
+    say('🍿 Game already running. Wait for it to finish. Enjoy watching live!');
+    return;
+  }
   const key='housie-marks-'+me.code+'-'+s.round;
   marked=load(key)||[];
   show(s.called,s.winners,s.round);
@@ -300,7 +311,7 @@ function render(s){
   };
   draw();
   $('claims').innerHTML='';
-  PRIZES.filter(p=>!s.winners[p]).forEach(prize=>{
+  PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>{
     const b=button('Claim '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marked}));
     $('claims').append(b);
   });
@@ -330,7 +341,8 @@ function connect(){
       ask();clearInterval(asking);asking=setInterval(()=>{if(p===peer&&!p.destroyed)ask()},6000);
     });
     hostConn.on('data',d=>{
-      if(d.type==='state'){say('You are in. Tap numbers as they are called.');render(d)}
+      if(d.type==='state'){if(!d.watch)say('You are in. Tap numbers as they are called.');render(d)}
+      else if(d.type==='lobby'){$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='bogus')say('Claim not approved. Check your numbers.');
       else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
       else if(d.type==='removed'){peer=null;p.destroy();$('game').hidden=true;say('The admin removed you.')}
