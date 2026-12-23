@@ -54,18 +54,19 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 @keyframes pulse{to{transform:scale(1.07)}}
 @keyframes fall{to{transform:translateY(420px) rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#pop,#pop *{animation:none}#pop .bit{display:none}}
+#tickets .paper{margin:14px 0 4px}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 17</small>
+<small>Version 18</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
 <p id="login" hidden><input id="pass" type="password" placeholder="Admin password"><button id="create">Open admin room</button></p>
 <p id="choose" hidden><button id="resume">⏯️ Resume old game</button><button id="fresh">🆕 Create new game</button></p>
-<p id="joinbox"><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><button id="join">Join</button></p>
+<p id="joinbox"><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option><option value="3">🎟️ 3 tickets</option><option value="4">🎟️ 4 tickets</option></select><button id="join">Join</button></p>
 </section>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
@@ -81,10 +82,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
-<div id="player" hidden>
-<div class="paper"><div class="top"><span>Marol Boys Housie</span><span id="tno"></span></div><div class="g t" id="ticket"></div></div>
-<div id="claims"></div>
-</div>
+<div id="player" hidden><div id="tickets"></div></div>
 <div id="winners"></div>
 </section>
 <div id="pop" role="alert" hidden></div>
@@ -124,14 +122,13 @@ function Peer(hostId){
 const PRIZES=['Top 5','Corners','Top line','Middle line','Bottom line','Full House'];
 const ADMIN_HASH='e1bd34e2af023cb77858ed04d553bd0ff3cbaa3217f17fa46212d76b6051af72';
 const COLORS=['#ffe96b','#b8f2c0','#bde0fe','#ffc8dd','#ffd6a5','#d9c2ff','#a8efe8'];
-const color=()=>COLORS[Math.random()*COLORS.length|0];
 let seen=null,seenRound=0,popTimer,auto=null;
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const rand=()=>Math.random().toString(36).slice(2,8).toUpperCase();
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const say=t=>$('msg').textContent=t;
-let room,me,hostConn,marked=[];
+let room,me,hostConn;
 const conns={};
 
 function ticket(){
@@ -216,7 +213,15 @@ function button(text,fn){const b=document.createElement('button');b.textContent=
 /* Admin */
 const running=()=>room.called.length>0&&!room.winners['Full House'];
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),ticket:p.ticket,no:p.no,name:p.name,color:p.color,round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,round:room.round});
+const MAX_TICKETS=4;
+const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
+const plural=n=>n+(n>1?' tickets':' ticket');
+/* New tickets for a player, each with its own colour and number */
+function deal(p){
+  const cols=shuffle([...COLORS]);
+  p.tickets=Array.from({length:howMany(p.want)},(_,i)=>({ticket:ticket(),color:cols[i],no:'A'+String(++room.count).padStart(2,'0')}));
+}
 function update(){
   store('housie-admin2',room);
   show(room.called,room.winners,room.round);
@@ -226,9 +231,9 @@ function update(){
   const list=$('players');list.innerHTML='';
   Object.entries(room.players).forEach(([id,p])=>{
     const d=document.createElement('div');
-    d.append(p.name+(p.ok?' ✓ joined ':' wants to join '));
+    d.append(p.name+(p.ok?' ✓ joined with '+plural(p.tickets.length)+' ':' wants to join with '+plural(howMany(p.want))+' '));
     if(!p.ok&&running())d.append('(watching, game running) ');
-    else if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();p.color=color();p.no='A'+String(++room.count).padStart(2,'0');update();broadcast()}));
+    else if(!p.ok)d.append(button('✅ Confirm '+plural(howMany(p.want)),()=>{p.ok=true;deal(p);update();broadcast()}));
     d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];room.claims=(room.claims||[]).filter(x=>x.id!==id);update();broadcast()}));
     list.append(d);
   });
@@ -236,6 +241,7 @@ function update(){
 const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>conns[id]?.send(stateFor(p)));
 function startAdmin(){
   room=load('housie-admin2')||{code:rand(),called:[],winners:{},players:{},round:1,count:0};
+  Object.values(room.players).forEach(p=>{if(p.ok&&!p.tickets){p.tickets=[{ticket:p.ticket,color:p.color,no:p.no}];p.want=1}});
   $('admin').hidden=false;update();say('Opening room…');
   hostRoom();
 }
@@ -253,15 +259,17 @@ function hostRoom(){
     let p=room.players[d.id];
     if(d.type==='join'){
       if(!p)p=room.players[d.id]={name:String(d.name).slice(0,20),ok:false};
+      if(!p.ok)p.want=howMany(d.tickets);
       conns[d.id]=c;
       update();c.send(stateFor(p));
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
-      const t=p.ticket,marks=(Array.isArray(d.marked)?d.marked:[]).filter(n=>n&&t.includes(n));
+      const k=d.t|0;if(!p.tickets[k])return;
+      const t=p.tickets[k].ticket,marks=(Array.isArray(d.marked)?d.marked:[]).filter(n=>n&&t.includes(n));
       const good=n=>marks.includes(n)&&room.called.includes(n);
       const need=needed(t,d.prize);
       const won=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
       room.claims=room.claims||[];
-      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won,marked:marks});navigator.vibrate?.(300);update();broadcast()}
+      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize&&x.t===k)){room.claims.push({id:d.id,prize:d.prize,ok:won,marked:marks,t:k});navigator.vibrate?.(300);update();broadcast()}
       c.send({type:'wait'});
     }
   }));
@@ -280,16 +288,16 @@ function decide(k,yes){
 function pending(){
   const box=$('pending');box.innerHTML='';
   (room.claims||[]).forEach((x,k)=>{
-    const p=room.players[x.id];if(!p)return;
+    const p=room.players[x.id],tk=p?.tickets?.[x.t|0];if(!tk)return;
     const d=document.createElement('div');d.className='claim';
     const line=(text,cls)=>{const e=document.createElement('p');e.textContent=text;if(cls)e.className=cls;return e};
-    const marks=x.marked||[],need=needed(p.ticket,x.prize),called=n=>room.called.includes(n);
+    const marks=x.marked||[],need=needed(tk.ticket,x.prize),called=n=>room.called.includes(n);
     const good=marks.filter(called),wrong=marks.filter(n=>!called(n));
     const miss=need?need.filter(n=>!(marks.includes(n)&&called(n))&&!wrong.includes(n)):[];
-    const h=line('✋ '+p.name+' claims '+x.prize);
+    const h=line('✋ '+p.name+' claims '+x.prize+' · ticket '+tk.no);
     const v=line(x.ok?'✅ CORRECT claim':'❌ WRONG claim','verdict'+(x.ok?' yes':''));
     const t=document.createElement('div');t.className='g t';
-    p.ticket.forEach(n=>{
+    tk.ticket.forEach(n=>{
       const c=document.createElement('div');
       if(n){
         if(wrong.includes(n)){c.className='bad';c.textContent=n+' ✗'}
@@ -330,7 +338,7 @@ $('next').onclick=()=>{
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
   stop();room.called=[];room.winners={};room.claims=[];room.round++;
-  Object.values(room.players).forEach(p=>{if(p.ok){p.ticket=ticket();p.color=color()}});
+  Object.values(room.players).forEach(p=>{if(p.ok)deal(p)});
   update();broadcast();
 };
 $('share').onclick=()=>{
@@ -346,32 +354,36 @@ function render(s){
     say('🍿 Game already running. Wait for it to finish. Enjoy watching live!');
     return;
   }
-  const key='housie-marks-'+me.code+'-'+s.round;
-  marked=load(key)||[];
   show(s.called,s.winners,s.round);
-  $('tno').textContent='👤 '+s.name+' · '+s.no;
-  document.querySelector('.paper').style.setProperty('--tk',s.color||COLORS[0]);
   $('player').hidden=false;
-  const draw=()=>{
-    $('ticket').innerHTML='';
-    s.ticket.forEach(n=>{
-      const b=button(n||'',()=>{marked=marked.includes(n)?marked.filter(x=>x!==n):[...marked,n];store(key,marked);draw()});
-      b.disabled=!n;if(marked.includes(n))b.className='on';
-      $('ticket').append(b);
-    });
-  };
-  draw();
-  $('claims').innerHTML='';
-  PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>{
-    const b=button('Claim '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marked}));
-    $('claims').append(b);
+  const box=$('tickets');box.innerHTML='';
+  s.tickets.forEach((tk,k)=>{
+    const key='housie-marks-'+me.code+'-'+s.round+'-'+tk.no;
+    let marked=load(key)||[];
+    const paper=document.createElement('div');paper.className='paper';paper.style.setProperty('--tk',tk.color||COLORS[0]);
+    const top=document.createElement('div');top.className='top';
+    ['Marol Boys Housie','👤 '+s.name+' · '+tk.no].forEach(text=>{const e=document.createElement('span');e.textContent=text;top.append(e)});
+    const grid=document.createElement('div');grid.className='g t';
+    const draw=()=>{
+      grid.innerHTML='';
+      tk.ticket.forEach(n=>{
+        const b=button(n||'',()=>{marked=marked.includes(n)?marked.filter(x=>x!==n):[...marked,n];store(key,marked);draw()});
+        b.disabled=!n;if(marked.includes(n))b.className='on';
+        grid.append(b);
+      });
+    };
+    draw();paper.append(top,grid);
+    const claims=document.createElement('div');
+    PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>
+      claims.append(button('Claim '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marked,t:k}))));
+    box.append(paper,claims);
   });
 }
 function join(){
   const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
   if(!name||!code)return say('Enter your name and the room code.');
   const old=load('housie-me');
-  me={id:old&&old.code===code?old.id:rand()+rand(),name,code};
+  me={id:old&&old.code===code?old.id:rand()+rand(),name,code,tickets:Number($('count').value)};
   store('housie-me',me);say('Connecting…');connect();
 }
 let peer,retryTimer,asking;
@@ -388,7 +400,7 @@ function connect(){
   p.on('open',()=>{
     hostConn=p.connect('housie-room-'+me.code,{reliable:true});
     hostConn.on('open',()=>{clearTimeout(retryTimer);say('Waiting for the admin to allow you… Check that the admin page is open.');
-      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name});
+      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name,tickets:me.tickets});
       ask();clearInterval(asking);asking=setInterval(()=>{if(p===peer&&!p.destroyed)ask()},6000);
     });
     hostConn.on('data',d=>{
@@ -419,7 +431,7 @@ $('fresh').onclick=()=>{
 $('join').onclick=join;
 $('code').value=new URLSearchParams(location.search).get('room')||'';
 const saved=load('housie-me');
-if(saved)$('name').value=saved.name;
+if(saved){$('name').value=saved.name;$('count').value=saved.tickets||1}
 </script>
 </body>
 </html>
