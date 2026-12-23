@@ -54,13 +54,30 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 @keyframes pulse{to{transform:scale(1.07)}}
 @keyframes fall{to{transform:translateY(420px) rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#pop,#pop *{animation:none}#pop .bit{display:none}}
-#tickets .paper{margin:14px 0 4px}
+#tickets .paper{margin:8px 0 2px}
+#tickets .paper .g>button{min-height:42px}
+#claimbar button{font-size:.8rem;padding:6px 9px;margin:2px;border:2px solid var(--accent)}
+#tickets .paper.claimed{outline:4px solid var(--accent)}
+.paper .flag{background:var(--accent);color:var(--bg);font-weight:700;border-radius:4px;margin-top:4px;padding:3px}
+.playing .fun,.playing main>small,.playing main>p:not(#msg){display:none}
+.playing h1{font-size:1.05rem;margin:0}
+.playing #num{font-size:3rem;line-height:1.1}
+.playing main p{margin:3px 0;font-size:.85rem}
+.playing #dialog{font-size:.95rem}
+.playing select{padding:3px 8px}
+.playing.many #who,.playing.many #dialog{display:none}
+.playing.many #num{font-size:2.4rem}
+.playing.many #tickets .paper{margin:6px 0 0;padding:3px 6px}
+.playing.many #tickets .top{font-size:.75rem}
+.playing.many #tickets .g{margin-top:1px}
+.playing.many #tickets .g>button{min-height:31px;font-size:1.05rem}
+.playing.many #claimbar button{padding:4px 7px;font-size:.75rem}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 18</small>
+<small>Version 21</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -82,7 +99,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
-<div id="player" hidden><div id="tickets"></div></div>
+<div id="player" hidden><div id="claimbar"></div><div id="tickets"></div></div>
 <div id="winners"></div>
 </section>
 <div id="pop" role="alert" hidden></div>
@@ -213,7 +230,7 @@ function button(text,fn){const b=document.createElement('button');b.textContent=
 /* Admin */
 const running=()=>room.called.length>0&&!room.winners['Full House'];
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
 const MAX_TICKETS=4;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
@@ -263,13 +280,17 @@ function hostRoom(){
       conns[d.id]=c;
       update();c.send(stateFor(p));
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
-      const k=d.t|0;if(!p.tickets[k])return;
-      const t=p.tickets[k].ticket,marks=(Array.isArray(d.marked)?d.marked:[]).filter(n=>n&&t.includes(n));
-      const good=n=>marks.includes(n)&&room.called.includes(n);
-      const need=needed(t,d.prize);
-      const won=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
+      /* One claim button for all tickets: pick the ticket that fits this prize best */
+      const checks=p.tickets.map((tk,k)=>{
+        const t=tk.ticket,sent=Array.isArray(d.marks?.[k])?d.marks[k]:[],marks=sent.filter(n=>n&&t.includes(n));
+        const good=n=>marks.includes(n)&&room.called.includes(n),need=needed(t,d.prize);
+        const won=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
+        const score=need?need.filter(n=>marks.includes(n)).length/need.length:marks.filter(good).length;
+        return {k,marks,won,score,wrong:marks.filter(n=>!room.called.includes(n)).length};
+      }).sort((a,b)=>b.won-a.won||b.score-a.score||a.wrong-b.wrong);
+      const {k,marks,won}=checks[0];
       room.claims=room.claims||[];
-      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize&&x.t===k)){room.claims.push({id:d.id,prize:d.prize,ok:won,marked:marks,t:k});navigator.vibrate?.(300);update();broadcast()}
+      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won,marked:marks,t:k});navigator.vibrate?.(300);update();broadcast()}
       c.send({type:'wait'});
     }
   }));
@@ -348,6 +369,7 @@ $('share').onclick=()=>{
 
 /* Player */
 function render(s){
+  document.body.classList.add('playing');
   who(s.who);
   if(s.watch){
     show(s.called,s.winners,s.round);$('player').hidden=true;
@@ -356,10 +378,12 @@ function render(s){
   }
   show(s.called,s.winners,s.round);
   $('player').hidden=false;
+  document.body.classList.toggle('many',s.tickets.length>2);
   const box=$('tickets');box.innerHTML='';
+  const sheets=[];
   s.tickets.forEach((tk,k)=>{
     const key='housie-marks-'+me.code+'-'+s.round+'-'+tk.no;
-    let marked=load(key)||[];
+    sheets[k]=load(key)||[];
     const paper=document.createElement('div');paper.className='paper';paper.style.setProperty('--tk',tk.color||COLORS[0]);
     const top=document.createElement('div');top.className='top';
     ['Marol Boys Housie','👤 '+s.name+' · '+tk.no].forEach(text=>{const e=document.createElement('span');e.textContent=text;top.append(e)});
@@ -367,17 +391,22 @@ function render(s){
     const draw=()=>{
       grid.innerHTML='';
       tk.ticket.forEach(n=>{
-        const b=button(n||'',()=>{marked=marked.includes(n)?marked.filter(x=>x!==n):[...marked,n];store(key,marked);draw()});
-        b.disabled=!n;if(marked.includes(n))b.className='on';
+        const b=button(n||'',()=>{sheets[k]=sheets[k].includes(n)?sheets[k].filter(x=>x!==n):[...sheets[k],n];store(key,sheets[k]);draw()});
+        b.disabled=!n;if(sheets[k].includes(n))b.className='on';
         grid.append(b);
       });
     };
     draw();paper.append(top,grid);
-    const claims=document.createElement('div');
-    PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>
-      claims.append(button('Claim '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marked,t:k}))));
-    box.append(paper,claims);
+    const mine=(s.claimed||[]).filter(x=>x.no===tk.no).map(x=>x.prize);
+    if(mine.length){
+      paper.classList.add('claimed');
+      const flag=document.createElement('div');flag.className='flag';flag.textContent='✋ Claimed '+mine.join(', ')+' with this ticket';paper.append(flag);
+    }
+    box.append(paper);
   });
+  const bar=$('claimbar');bar.innerHTML='';
+  PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>
+    bar.append(button('✋ '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marks:sheets}))));
 }
 function join(){
   const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
@@ -405,10 +434,10 @@ function connect(){
     });
     hostConn.on('data',d=>{
       if(d.type==='state'){if(!d.watch)say('You are in. Tap numbers as they are called.');render(d)}
-      else if(d.type==='lobby'){$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
+      else if(d.type==='lobby'){document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='bogus')say('Claim not approved. Check your numbers.');
       else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
-      else if(d.type==='removed'){peer=null;p.destroy();$('game').hidden=true;say('The admin removed you.')}
+      else if(d.type==='removed'){peer=null;p.destroy();document.body.classList.remove('playing');$('game').hidden=true;say('The admin removed you.')}
     });
     hostConn.on('close',retry);
   });
@@ -431,7 +460,7 @@ $('fresh').onclick=()=>{
 $('join').onclick=join;
 $('code').value=new URLSearchParams(location.search).get('room')||'';
 const saved=load('housie-me');
-if(saved){$('name').value=saved.name;$('count').value=saved.tickets||1}
+if(saved){$('name').value=saved.name;$('count').value=Math.min(saved.tickets||1,4)}
 </script>
 </body>
 </html>
