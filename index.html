@@ -38,7 +38,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 5</small>
+<small>Version 6</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -116,14 +116,22 @@ function leave(){
   }else history.pushState({game:1},'');
 }
 let lastSpoken=0;
-const WORD={'en-IN':'Number','hi-IN':'नंबर','mr-IN':'क्रमांक'};
+const MR='एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस वीस एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहेतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस चाळीस एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ साठ एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर एक्काहत्तर बाहत्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्त्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी एक्क्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद'.split(' ');
+function phrase(n,lang){
+  const d=String(n).split(''),mr=lang==='mr-IN';
+  const w=x=>mr?(x==0?'शून्य':MR[x-1]):x;
+  const one={'en-IN':'Single number ','hi-IN':'अकेला नंबर ','mr-IN':'एकटा नंबर '}[lang];
+  const and={'en-IN':' and ','hi-IN':' और ','mr-IN':' आणि '}[lang];
+  return d.length<2?one+w(n):w(d[0])+and+w(d[1])+', '+w(n);
+}
 function speak(n){
   const lang=$('lang').value;
   if(!lang||!window.speechSynthesis)return;
-  const u=new SpeechSynthesisUtterance(WORD[lang]+' '+n);
-  u.lang=lang;u.rate=.9;
-  const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
-  if(v)u.voice=v;
+  const u=new SpeechSynthesisUtterance(phrase(n,lang));
+  const voices=speechSynthesis.getVoices();
+  const find=c=>voices.find(v=>v.lang.replace('_','-').startsWith(c));
+  const v=find(lang.slice(0,2))||(lang==='mr-IN'?find('hi'):null);
+  u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.85;
   speechSynthesis.cancel();speechSynthesis.speak(u);
 }
 $('lang').value=load('housie-lang')||'';
