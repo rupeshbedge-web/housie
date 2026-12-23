@@ -49,7 +49,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 14</small>
+<small>Version 15</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -255,7 +255,7 @@ function decide(k,yes){
     if(x.prize==='Full House'){room.claims=[];stop()}
   }else conns[x.id]?.send({type:'bogus'});
   update();broadcast();
-  if(auto&&!room.claims.length){clearInterval(auto);callOne();auto=setInterval(callOne,5000)}
+  if(auto&&!room.claims.length){clearInterval(auto);auto=setInterval(callOne,5000);say('Next number in 5 seconds…')}
 }
 function pending(){
   const box=$('pending');box.innerHTML='';
