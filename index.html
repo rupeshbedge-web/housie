@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Housie Rooms</title>
+<style>
+:root{--bg:#fdf6ec;--card:#fff;--ink:#2b2140;--line:#d8cfe6;--accent:#c2255c;--hit:#ffd43b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191424;--card:#251e36;--ink:#f3eefc;--line:#4a3f66;--accent:#f06595;--hit:#e8b100}}
+body{margin:0;padding:12px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:600px;margin:auto}
+button,input{font:inherit;padding:10px 14px;margin:4px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#num{font-size:4.5rem;font-weight:800;color:var(--accent)}
+.g{display:grid;gap:3px;margin:10px 0}
+.g>*{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:6px 0;margin:0;min-width:0}
+.t{grid-template-columns:repeat(9,1fr)}.t>*{min-height:44px}
+.b{grid-template-columns:repeat(10,1fr)}
+.g>.on{background:var(--hit);color:#2b2140;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Housie Rooms</h1>
+<section id="home">
+<p><button id="create">Create room (admin)</button></p>
+<p><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><button id="join">Join</button></p>
+</section>
+<p id="msg" aria-live="polite"></p>
+<section id="game" hidden>
+<div id="num">–</div>
+<p id="recent"></p>
+<div id="admin" hidden>
+<button id="share">Copy invite link</button><button id="call">Call next number</button><button id="new">New round</button>
+<div id="players"></div>
+<div class="g b" id="board"></div>
+</div>
+<div id="player" hidden>
+<div class="g t" id="ticket"></div>
+<div id="claims"></div>
+</div>
+<div id="winners"></div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const PRIZES=['Early Five','Top line','Middle line','Bottom line','Full House'];
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const rand=()=>Math.random().toString(36).slice(2,8).toUpperCase();
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const say=t=>$('msg').textContent=t;
+let room,me,hostConn,marked=[];
+const conns={};
+
+function ticket(){
+  let rows;
+  do{rows=[0,1,2].map(()=>shuffle([0,1,2,3,4,5,6,7,8]).slice(0,5))}while(new Set(rows.flat()).size<9);
+  const cells=Array(27).fill(0);
+  for(let c=0;c<9;c++){
+    const r=[0,1,2].filter(i=>rows[i].includes(c)),lo=c?c*10:1,hi=c==8?90:c*10+9;
+    const n=shuffle(Array.from({length:hi-lo+1},(_,i)=>lo+i)).slice(0,r.length).sort((a,b)=>a-b);
+    r.forEach((row,i)=>cells[row*9+c]=n[i]);
+  }
+  return cells;
+}
+function show(called,winners){
+  $('home').hidden=true;$('game').hidden=false;
+  $('num').textContent=called[called.length-1]||'–';
+  $('recent').textContent=called.length+' called. Previous: '+(called.slice(-6,-1).reverse().join(', ')||'none');
+  $('winners').textContent=Object.entries(winners).map(([p,n])=>p+': '+n).join(' · ');
+}
+function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
+
+/* Admin */
+const stateFor=p=>({type:'state',called:room.called,winners:room.winners,ticket:p.ticket,round:room.round});
+function update(){
+  store('housie-admin',room);
+  show(room.called,room.winners);
+  $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
+  const list=$('players');list.innerHTML='';
+  Object.entries(room.players).forEach(([id,p])=>{
+    const d=document.createElement('div');
+    d.append(p.name+(p.ok?' ✓ joined ':' wants to join '));
+    if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();conns[id]?.send(stateFor(p));update()}));
+    d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];update()}));
+    list.append(d);
+  });
+}
+const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>{if(p.ok)conns[id]?.send(stateFor(p))});
+function startAdmin(){
+  room=load('housie-admin')||{code:rand(),called:[],winners:{},players:{},round:1};
+  $('admin').hidden=false;update();say('Opening room…');
+  const peer=new Peer('housie-room-'+room.code);
+  peer.on('open',()=>say('Room code: '+room.code+'. Keep this page open.'));
+  peer.on('error',e=>{say('Connection problem ('+e.type+'). Reload the page in a few seconds.')});
+  peer.on('connection',c=>c.on('data',d=>{
+    let p=room.players[d.id];
+    if(d.type==='join'){
+      if(!p)p=room.players[d.id]={name:String(d.name).slice(0,20),ok:false};
+      conns[d.id]=c;
+      if(p.ok)c.send(stateFor(p));
+      update();
+    }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
+      const good=n=>d.marked.includes(n)&&room.called.includes(n);
+      const t=p.ticket,all=t.filter(Boolean),i=PRIZES.indexOf(d.prize);
+      const won=i===0?all.filter(good).length>=5:i===4?all.every(good):t.slice((i-1)*9,i*9).filter(Boolean).every(good);
+      if(won){room.winners[d.prize]=p.name;update();broadcast()}
+      else c.send({type:'bogus'});
+    }
+  }));
+}
+$('call').onclick=()=>{
+  const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
+  if(!left.length)return;
+  room.called.push(left[Math.random()*left.length|0]);update();broadcast();
+};
+$('new').onclick=()=>{
+  if(!confirm('Start a new round with new tickets?'))return;
+  room.called=[];room.winners={};room.round++;
+  Object.values(room.players).forEach(p=>{if(p.ok)p.ticket=ticket()});
+  update();broadcast();
+};
+$('share').onclick=()=>{
+  const link=location.origin+location.pathname+'?room='+room.code;
+  navigator.clipboard.writeText(link).then(()=>say('Link copied. Room code: '+room.code),()=>say(link));
+};
+
+/* Player */
+function render(s){
+  const key='housie-marks-'+me.code+'-'+s.round;
+  marked=load(key)||[];
+  show(s.called,s.winners);
+  $('player').hidden=false;
+  const draw=()=>{
+    $('ticket').innerHTML='';
+    s.ticket.forEach(n=>{
+      const b=button(n||'',()=>{marked=marked.includes(n)?marked.filter(x=>x!==n):[...marked,n];store(key,marked);draw()});
+      b.disabled=!n;if(marked.includes(n))b.className='on';
+      $('ticket').append(b);
+    });
+  };
+  draw();
+  $('claims').innerHTML='';
+  PRIZES.forEach(prize=>{
+    const b=button('Claim '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marked}));
+    b.disabled=!!s.winners[prize];$('claims').append(b);
+  });
+}
+function join(){
+  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
+  if(!name||!code)return say('Enter your name and the room code.');
+  const old=load('housie-me');
+  me={id:old&&old.code===code?old.id:rand()+rand(),name,code};
+  store('housie-me',me);say('Connecting…');
+  const peer=new Peer();
+  peer.on('error',()=>say('Could not reach the room. Check the code and that the admin page is open, then reload.'));
+  peer.on('open',()=>{
+    hostConn=peer.connect('housie-room-'+code);
+    hostConn.on('open',()=>{say('Waiting for the admin to allow you…');hostConn.send({type:'join',id:me.id,name})});
+    hostConn.on('data',d=>{
+      if(d.type==='state'){say('You are in. Tap numbers as they are called.');render(d)}
+      else if(d.type==='bogus')say('That claim is not complete yet. Check your marked numbers.');
+      else if(d.type==='removed'){$('game').hidden=true;say('The admin removed you.')}
+    });
+    hostConn.on('close',()=>say('Lost connection to the admin. Reload to rejoin.'));
+  });
+}
+$('create').onclick=startAdmin;
+$('join').onclick=join;
+$('code').value=new URLSearchParams(location.search).get('room')||'';
+const saved=load('housie-me');
+if(saved)$('name').value=saved.name;
+</script>
+</body>
+</html>
