@@ -44,12 +44,22 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .claim .g>.miss{border:3px dashed #f08c00}
 .verdict{font-weight:800;font-size:1.15rem;border-radius:8px;padding:8px;color:#fff;background:#c92a2a}
 .verdict.yes{background:#2b8a3e}
+#pop{top:14%;overflow:hidden;text-align:center;cursor:pointer;border:4px solid var(--hit);animation:zoom .7s ease-out}
+#pop>div:not(.bit){position:relative;z-index:1}
+#pop .cup{font-size:4rem;animation:dance .5s ease-in-out infinite alternate}
+#pop .hero{font-size:2.3rem;font-weight:900;background:var(--hit);color:#2b2140;border-radius:12px;margin:8px 0;padding:4px;overflow-wrap:anywhere;animation:pulse .6s ease-in-out infinite alternate}
+#pop .line{font-size:1.25rem;margin-top:10px}
+#pop .bit{position:absolute;top:-30px;pointer-events:none;animation:fall 2s linear infinite}
+@keyframes dance{from{transform:rotate(-15deg)}to{transform:rotate(15deg) scale(1.15)}}
+@keyframes pulse{to{transform:scale(1.07)}}
+@keyframes fall{to{transform:translateY(420px) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#pop,#pop *{animation:none}#pop .bit{display:none}}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 15</small>
+<small>Version 17</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -135,13 +145,23 @@ function ticket(){
   }
   return cells;
 }
+const WIN_DIALOGS=['भाई जीत गया! अब पार्टी कब है? 🍕','अरे वाह! आज तो किस्मत जेब में है! 😎','बाकी सब टिकट देखते रह गए! 😂','सीटी बजाओ, अपना हीरो आ गया! 📣','भावा, जिंकलास रे! पार्टी पाहिजे! 🥳','एकच नंबर भावा! 👑','काय नशीब आहे राव! 🔥','आता पार्टी दिल्याशिवाय सुटका नाही! 😜'];
+let lastWin=-1;
+function celebrate(list){
+  const pop=$('pop');pop.textContent='';
+  const add=(cls,text)=>{const d=document.createElement('div');d.className=cls;d.textContent=text;pop.append(d);return d};
+  add('cup','🏆');
+  list.forEach(([prize,name])=>{add('hero',name);add('prize','जीत गया '+prize+'! 🎉')});
+  let i;do{i=Math.random()*WIN_DIALOGS.length|0}while(i===lastWin);lastWin=i;
+  add('line',WIN_DIALOGS[i]);
+  for(let k=0;k<18;k++){const c=add('bit',['🎊','🎉','⭐','💰','🥳'][k%5]);c.style.left=Math.random()*92+'%';c.style.animationDelay=Math.random()*2+'s'}
+  pop.hidden=false;pop.onclick=()=>pop.hidden=true;
+  navigator.vibrate?.([200,100,200]);clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,5000);
+}
 function announce(winners,round){
   if(seen&&round===seenRound){
     const fresh=Object.keys(winners).filter(p=>!seen.includes(p));
-    if(fresh.length){
-      $('pop').textContent='🎉 '+fresh.map(p=>winners[p]+' won '+p+'!').join('\n');
-      $('pop').hidden=false;navigator.vibrate?.([200,100,200]);clearTimeout(popTimer);popTimer=setTimeout(()=>$('pop').hidden=true,6000);
-    }
+    if(fresh.length)celebrate(fresh.map(p=>[p,winners[p]]));
   }
   seen=Object.keys(winners);seenRound=round;
 }
@@ -255,7 +275,7 @@ function decide(k,yes){
     if(x.prize==='Full House'){room.claims=[];stop()}
   }else conns[x.id]?.send({type:'bogus'});
   update();broadcast();
-  if(auto&&!room.claims.length){clearInterval(auto);auto=setInterval(callOne,5000);say('Next number in 5 seconds…')}
+  if(auto&&!room.claims.length){clearInterval(auto);const go=()=>auto=setInterval(callOne,5000);if(yes)auto=setTimeout(go,5000);else go();say('Next number in '+(yes?10:5)+' seconds…')}
 }
 function pending(){
   const box=$('pending');box.innerHTML='';
