@@ -17,35 +17,44 @@ button,input{font:inherit;padding:10px 14px;margin:4px;border-radius:8px;border:
 .b{grid-template-columns:repeat(10,1fr)}
 .g>.on{background:var(--hit);color:#2b2140;font-weight:700}
 [hidden]{display:none!important}
+.paper{background:#ffe96b;color:#111;border-radius:8px;padding:6px}
+.paper .top{display:flex;justify-content:space-between;font-size:.85rem;padding:0 4px}
+.paper .g{gap:0;margin:4px 0 0;border:1px solid #8a7a20}
+.paper .g>button{background:#ffe96b;color:#111;border:1px solid #8a7a20;border-radius:0;padding:0;min-height:52px;font:bold 1.35rem Georgia,serif;opacity:1}
+.paper .g>.on{background:#e8590c;color:#fff}
+#pop{position:fixed;left:16px;right:16px;top:30%;max-width:420px;margin:auto;background:var(--accent);color:var(--bg);padding:24px;border-radius:14px;font-size:1.5rem;font-weight:700;white-space:pre-line;box-shadow:0 8px 30px #0008;z-index:9}
 </style>
 </head>
 <body>
 <main>
 <h1>Housie Rooms</h1>
 <section id="home">
-<p><button id="create">Create room (admin)</button></p>
-<p><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><button id="join">Join</button></p>
+<p id="login" hidden><input id="pass" type="password" placeholder="Admin password"><button id="create">Open admin room</button></p>
+<p id="joinbox"><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><button id="join">Join</button></p>
 </section>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
 <div id="num">–</div>
 <p id="recent"></p>
 <div id="admin" hidden>
-<button id="share">Copy invite link</button><button id="call">Call next number</button><button id="new">New round</button>
+<button id="share">Copy invite link</button><button id="call">Start auto calling</button><button id="new">New round</button>
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
 <div id="player" hidden>
-<div class="g t" id="ticket"></div>
+<div class="paper"><div class="top"><span>Housie Rooms</span><span id="tno"></span></div><div class="g t" id="ticket"></div></div>
 <div id="claims"></div>
 </div>
 <div id="winners"></div>
 </section>
+<div id="pop" role="alert" hidden></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const PRIZES=['Early Five','Top line','Middle line','Bottom line','Full House'];
+const PRIZES=['Top 5','Corners','Top line','Middle line','Bottom line','Full House'];
+const ADMIN_HASH='086a7a12c45bc425ec04e28fbf5dbeefee0039aad282e4f978ca42ee510e0379';
+let seen=null,seenRound=0,popTimer,auto=null;
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const rand=()=>Math.random().toString(36).slice(2,8).toUpperCase();
@@ -65,7 +74,18 @@ function ticket(){
   }
   return cells;
 }
-function show(called,winners){
+function announce(winners,round){
+  if(seen&&round===seenRound){
+    const fresh=Object.keys(winners).filter(p=>!seen.includes(p));
+    if(fresh.length){
+      $('pop').textContent='🎉 '+fresh.map(p=>winners[p]+' won '+p+'!').join('\n');
+      $('pop').hidden=false;clearTimeout(popTimer);popTimer=setTimeout(()=>$('pop').hidden=true,6000);
+    }
+  }
+  seen=Object.keys(winners);seenRound=round;
+}
+function show(called,winners,round){
+  announce(winners,round);
   $('home').hidden=true;$('game').hidden=false;
   $('num').textContent=called[called.length-1]||'–';
   $('recent').textContent=called.length+' called. Previous: '+(called.slice(-6,-1).reverse().join(', ')||'none');
@@ -74,23 +94,23 @@ function show(called,winners){
 function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
 
 /* Admin */
-const stateFor=p=>({type:'state',called:room.called,winners:room.winners,ticket:p.ticket,round:room.round});
+const stateFor=p=>({type:'state',called:room.called,winners:room.winners,ticket:p.ticket,no:p.no,round:room.round});
 function update(){
-  store('housie-admin',room);
-  show(room.called,room.winners);
+  store('housie-admin2',room);
+  show(room.called,room.winners,room.round);
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
   const list=$('players');list.innerHTML='';
   Object.entries(room.players).forEach(([id,p])=>{
     const d=document.createElement('div');
     d.append(p.name+(p.ok?' ✓ joined ':' wants to join '));
-    if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();conns[id]?.send(stateFor(p));update()}));
+    if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();p.no='A'+String(++room.count).padStart(2,'0');conns[id]?.send(stateFor(p));update()}));
     d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];update()}));
     list.append(d);
   });
 }
 const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>{if(p.ok)conns[id]?.send(stateFor(p))});
 function startAdmin(){
-  room=load('housie-admin')||{code:rand(),called:[],winners:{},players:{},round:1};
+  room=load('housie-admin2')||{code:rand(),called:[],winners:{},players:{},round:1,count:0};
   $('admin').hidden=false;update();say('Opening room…');
   const peer=new Peer('housie-room-'+room.code);
   peer.on('open',()=>say('Room code: '+room.code+'. Keep this page open.'));
@@ -103,22 +123,29 @@ function startAdmin(){
       if(p.ok)c.send(stateFor(p));
       update();
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
+      const t=p.ticket,row=r=>t.slice(r*9,r*9+9).filter(Boolean);
       const good=n=>d.marked.includes(n)&&room.called.includes(n);
-      const t=p.ticket,all=t.filter(Boolean),i=PRIZES.indexOf(d.prize);
-      const won=i===0?all.filter(good).length>=5:i===4?all.every(good):t.slice((i-1)*9,i*9).filter(Boolean).every(good);
-      if(won){room.winners[d.prize]=p.name;update();broadcast()}
+      const need={'Corners':[row(0)[0],row(0)[4],row(2)[0],row(2)[4]],'Top line':row(0),'Middle line':row(1),'Bottom line':row(2),'Full House':t.filter(Boolean)}[d.prize];
+      const won=d.prize==='Top 5'?t.filter(Boolean).filter(good).length>=5:need.every(good);
+      if(won){room.winners[d.prize]=p.name;if(d.prize==='Full House')stop();update();broadcast()}
       else c.send({type:'bogus'});
     }
   }));
 }
-$('call').onclick=()=>{
+function callOne(){
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
-  if(!left.length)return;
+  if(!left.length||room.winners['Full House'])return stop();
   room.called.push(left[Math.random()*left.length|0]);update();broadcast();
+}
+function stop(){clearInterval(auto);auto=null;$('call').textContent='Start auto calling'}
+$('call').onclick=()=>{
+  if(auto)return stop();
+  if(room.winners['Full House'])return say('Full House is won. Start a new round.');
+  callOne();auto=setInterval(callOne,10000);$('call').textContent='Pause calling';
 };
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
-  room.called=[];room.winners={};room.round++;
+  stop();room.called=[];room.winners={};room.round++;
   Object.values(room.players).forEach(p=>{if(p.ok)p.ticket=ticket()});
   update();broadcast();
 };
@@ -131,7 +158,8 @@ $('share').onclick=()=>{
 function render(s){
   const key='housie-marks-'+me.code+'-'+s.round;
   marked=load(key)||[];
-  show(s.called,s.winners);
+  show(s.called,s.winners,s.round);
+  $('tno').textContent=s.no;
   $('player').hidden=false;
   const draw=()=>{
     $('ticket').innerHTML='';
@@ -143,9 +171,9 @@ function render(s){
   };
   draw();
   $('claims').innerHTML='';
-  PRIZES.forEach(prize=>{
+  PRIZES.filter(p=>!s.winners[p]).forEach(prize=>{
     const b=button('Claim '+prize,()=>hostConn.send({type:'claim',id:me.id,prize,marked}));
-    b.disabled=!!s.winners[prize];$('claims').append(b);
+    $('claims').append(b);
   });
 }
 function join(){
@@ -167,7 +195,13 @@ function join(){
     hostConn.on('close',()=>say('Lost connection to the admin. Reload to rejoin.'));
   });
 }
-$('create').onclick=startAdmin;
+$('create').onclick=async()=>{
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode($('pass').value));
+  const hex=[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(hex!==ADMIN_HASH)return say('Wrong password.');
+  say('');startAdmin();
+};
+if(new URLSearchParams(location.search).has('admin')){$('login').hidden=false;$('joinbox').hidden=true}
 $('join').onclick=join;
 $('code').value=new URLSearchParams(location.search).get('room')||'';
 const saved=load('housie-me');
