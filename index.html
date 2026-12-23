@@ -33,12 +33,16 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 #line{font-weight:700;font-size:1.15rem}
 #admin>button{background:var(--hit);color:#2b2140;font-weight:700;border:2px solid var(--accent);border-radius:30px}
 #admin .b>div:nth-child(odd){border-radius:50%}
+#dialog{font-weight:700;font-size:1.2rem;min-height:1.5em}
+.zoom{animation:zoom .8s ease-out}
+@keyframes zoom{0%{transform:scale(.2) rotate(-20deg);opacity:0}70%{transform:scale(1.15) rotate(5deg)}100%{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.zoom{animation:none}}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 7</small>
+<small>Version 9</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -48,12 +52,12 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 </section>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
-<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option></select></label></p>
+<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label></p>
 <div id="num">–</div>
+<p id="dialog"></p>
 <p id="recent"></p>
 <div id="admin" hidden>
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
-<p id="line">Sab aa gaye? Chalo shuru karein! 🥁</p>
 <button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (10 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button>
 <div id="players"></div>
 <div class="g b" id="board"></div>
@@ -66,9 +70,38 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 </section>
 <div id="pop" role="alert" hidden></div>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+/* Messages go through a free public relay, so phones need no direct link */
+const BROKER='wss://broker.emqx.io:8084/mqtt',ROOT='marol-boys-housie/';
+function emitter(o){const h={};o.on=(e,f)=>{(h[e]=h[e]||[]).push(f)};o.emit=(e,x)=>(h[e]||[]).forEach(f=>f(x));return o}
+function Peer(hostId){
+  const id=hostId||'p'+Math.random().toString(36).slice(2,12),peer=emitter({destroyed:false}),links={};
+  const client=mqtt.connect(BROKER,{clientId:'mbh-'+id+'-'+Math.random().toString(36).slice(2,6),reconnectPeriod:3000});
+  let target,link,opened=false;
+  const pub=(t,m)=>client.publish(ROOT+t,JSON.stringify(m),{qos:1});
+  client.on('connect',()=>client.subscribe(ROOT+(hostId?id+'/host':'to/'+id),{qos:1},err=>{
+    if(err)return peer.emit('error',{type:'relay'});
+    if(hostId||!opened){opened=true;peer.emit('open')}
+  }));
+  client.on('error',()=>peer.emit('error',{type:'relay'}));
+  client.on('message',(t,raw)=>{
+    let m;try{m=JSON.parse(raw)}catch(e){return}
+    if(!hostId){if(link)link.emit('data',m);return}
+    if(!/^p[a-z0-9]+$/.test(m.from)||!m.data)return;
+    let c=links[m.from];
+    if(!c){c=links[m.from]=emitter({send:d=>pub('to/'+m.from,d)});peer.emit('connection',c)}
+    c.emit('data',m.data);
+  });
+  peer.connect=to=>{
+    target=to;link=emitter({send:d=>pub(target+'/host',{from:id,data:d})});
+    const c=link;setTimeout(()=>c.emit('open'),0);return c;
+  };
+  peer.destroy=()=>{peer.destroyed=true;client.end(true)};
+  peer.reconnect=()=>client.reconnect();
+  return peer;
+}
 const PRIZES=['Top 5','Corners','Top line','Middle line','Bottom line','Full House'];
 const ADMIN_HASH='e1bd34e2af023cb77858ed04d553bd0ff3cbaa3217f17fa46212d76b6051af72';
 const COLORS=['#ffe96b','#b8f2c0','#bde0fe','#ffc8dd','#ffd6a5','#d9c2ff','#a8efe8'];
@@ -117,18 +150,31 @@ function leave(){
   }else history.pushState({game:1},'');
 }
 let lastSpoken=0;
+const MR='एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस वीस एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहेतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस चाळीस एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ साठ एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर एक्काहत्तर बाहत्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्त्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी एक्क्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद'.split(' ');
 function speak(n){
-  if(!$('lang').value||!window.speechSynthesis)return;
-  const d=String(n).split('');
-  const u=new SpeechSynthesisUtterance(d.length<2?'Single number '+n:d[0]+' and '+d[1]+', '+n);
-  u.lang='en-IN';u.rate=.85;
+  const lang=$('lang').value;
+  if(!lang||!window.speechSynthesis)return;
+  const d=String(n).split(''),mr=lang==='mr-IN';
+  const w=x=>mr?(x==0?'शून्य':MR[x-1]):x;
+  const one={'en-IN':'Single number ','hi-IN':'अकेला नंबर ','mr-IN':'एकटा नंबर '}[lang];
+  const and={'en-IN':' and ','hi-IN':' और ','mr-IN':' आणि '}[lang];
+  const u=new SpeechSynthesisUtterance(d.length<2?one+w(n):w(d[0])+and+w(d[1])+', '+w(n));
+  const voices=speechSynthesis.getVoices();
+  const find=c=>voices.find(v=>v.lang.replace('_','-').startsWith(c));
+  const v=find(lang.slice(0,2))||(mr?find('hi'):null);
+  u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.85;
   speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+const DIALOGS=['अरे भाई, नंबर आया है, तूफान नहीं! 😎','आज किस्मत अपनी गली में घूम रही है! 🕺','टिकट संभालो, असली पिक्चर अभी बाकी है! 🎬','एक नंबर और, फिर पार्टी पक्की! 🍕','दिल थाम के बैठो, अगला नंबर आ रहा है! 💓','जिसका नंबर कटा, उसका सीना चौड़ा! 💪','सो मत जाना हीरो, वरना इनाम गया! 😴','मोहल्ले में शोर है, कोई जीतने वाला है! 📣'];
+function party(){
+  $('dialog').textContent=DIALOGS[Math.random()*DIALOGS.length|0];
+  [$('num'),$('dialog')].forEach(el=>{el.classList.remove('zoom');void el.offsetWidth;el.classList.add('zoom')});
 }
 $('lang').value=load('housie-lang')||'';
 $('lang').onchange=()=>{store('housie-lang',$('lang').value);lastSpoken=Number($('num').textContent)||0;speak(lastSpoken||1)};
 function show(called,winners,round){
   const last=called[called.length-1];
-  if(last&&last!==lastSpoken){lastSpoken=last;speak(last)}
+  if(last&&last!==lastSpoken){lastSpoken=last;speak(last);party()}
   guard();
   announce(winners,round);
   $('home').hidden=true;$('game').hidden=false;
@@ -185,8 +231,7 @@ function callOne(){
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
   if(!left.length||room.winners['Full House'])return stop();
   room.called.push(left[Math.random()*left.length|0]);update();broadcast();
-  const lines=['Dhyan se suno, phir mat bolna! 👂','Kiska number aaya? 🤔','Ticket dekho, chai baad mein! ☕','Arre wah, kya number nikala! 🤩','Jaldi mark karo, bhai log! ✍️','Jeetne wala party dega! 🍕'];
-  $('line').textContent=lines[Math.random()*lines.length|0];
+
 }
 function stop(){clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (10 sec)'}
 $('call').onclick=()=>{
@@ -239,7 +284,7 @@ function join(){
   me={id:old&&old.code===code?old.id:rand()+rand(),name,code};
   store('housie-me',me);say('Connecting…');connect();
 }
-let peer,retryTimer;
+let peer,retryTimer,asking;
 function connect(){
   clearTimeout(retryTimer);
   const old=peer,p=new Peer();peer=p;old?.destroy();
@@ -252,7 +297,10 @@ function connect(){
   p.on('error',retry);
   p.on('open',()=>{
     hostConn=p.connect('housie-room-'+me.code,{reliable:true});
-    hostConn.on('open',()=>{clearTimeout(retryTimer);say('Waiting for the admin to allow you…');hostConn.send({type:'join',id:me.id,name:me.name})});
+    hostConn.on('open',()=>{clearTimeout(retryTimer);say('Waiting for the admin to allow you… Check that the admin page is open.');
+      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name});
+      ask();clearInterval(asking);asking=setInterval(()=>{if(p===peer&&!p.destroyed)ask()},6000);
+    });
     hostConn.on('data',d=>{
       if(d.type==='state'){say('You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='bogus')say('That claim is not complete yet. Check your marked numbers.');
