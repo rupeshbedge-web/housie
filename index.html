@@ -43,7 +43,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 10</small>
+<small>Version 11</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -59,7 +59,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <p id="recent"></p>
 <div id="admin" hidden>
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
-<button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (10 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button>
+<button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (5 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button>
 <div id="pending"></div>
 <div id="players"></div>
 <div class="g b" id="board"></div>
@@ -240,7 +240,7 @@ function decide(k,yes){
     if(x.prize==='Full House'){room.claims=[];stop()}
   }else conns[x.id]?.send({type:'bogus'});
   update();broadcast();
-  if(auto&&!room.claims.length){clearInterval(auto);callOne();auto=setInterval(callOne,10000)}
+  if(auto&&!room.claims.length){clearInterval(auto);callOne();auto=setInterval(callOne,5000)}
 }
 function pending(){
   const box=$('pending');box.innerHTML='';
@@ -261,11 +261,11 @@ function callOne(){
   room.called.push(left[Math.random()*left.length|0]);update();broadcast();
 
 }
-function stop(){clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (10 sec)'}
+function stop(){clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (5 sec)'}
 $('call').onclick=()=>{
   if(auto)return stop();
   if(room.winners['Full House'])return say('Full House is won. Start a new round.');
-  callOne();auto=setInterval(callOne,10000);$('call').textContent='⏸️ Thoda ruko';
+  callOne();auto=setInterval(callOne,5000);$('call').textContent='⏸️ Thoda ruko';
 };
 $('next').onclick=()=>{
   if(room.winners['Full House'])return say('Full House is won. Start a new round.');
