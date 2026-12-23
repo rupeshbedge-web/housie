@@ -37,12 +37,13 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .zoom{animation:zoom .8s ease-out}
 @keyframes zoom{0%{transform:scale(.2) rotate(-20deg);opacity:0}70%{transform:scale(1.15) rotate(5deg)}100%{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.zoom{animation:none}}
+.claim{border:3px solid var(--accent);border-radius:12px;padding:6px;margin:8px 0}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 9</small>
+<small>Version 10</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -59,6 +60,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <div id="admin" hidden>
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
 <button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (10 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button>
+<div id="pending"></div>
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
@@ -190,12 +192,13 @@ function update(){
   store('housie-admin2',room);
   show(room.called,room.winners,room.round);
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
+  pending();
   const list=$('players');list.innerHTML='';
   Object.entries(room.players).forEach(([id,p])=>{
     const d=document.createElement('div');
     d.append(p.name+(p.ok?' ✓ joined ':' wants to join '));
     if(!p.ok)d.append(button('Allow',()=>{p.ok=true;p.ticket=ticket();p.color=color();p.no='A'+String(++room.count).padStart(2,'0');conns[id]?.send(stateFor(p));update()}));
-    d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];update()}));
+    d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];room.claims=(room.claims||[]).filter(x=>x.id!==id);update()}));
     list.append(d);
   });
 }
@@ -222,12 +225,37 @@ function hostRoom(){
       const good=n=>d.marked.includes(n)&&room.called.includes(n);
       const need={'Corners':[row(0)[0],row(0)[4],row(2)[0],row(2)[4]],'Top line':row(0),'Middle line':row(1),'Bottom line':row(2),'Full House':t.filter(Boolean)}[d.prize];
       const won=d.prize==='Top 5'?t.filter(Boolean).filter(good).length>=5:need.every(good);
-      if(won){room.winners[d.prize]=p.name;if(d.prize==='Full House')stop();update();broadcast()}
-      else c.send({type:'bogus'});
+      room.claims=room.claims||[];
+      if(!room.claims.some(x=>x.id===d.id&&x.prize===d.prize)){room.claims.push({id:d.id,prize:d.prize,ok:won});navigator.vibrate?.(300);update()}
+      c.send({type:'wait'});
     }
   }));
 }
+function decide(k,yes){
+  const x=room.claims[k],p=room.players[x.id];
+  room.claims.splice(k,1);
+  if(yes&&p){
+    room.winners[x.prize]=p.name;
+    room.claims=room.claims.filter(y=>y.prize!==x.prize);
+    if(x.prize==='Full House'){room.claims=[];stop()}
+  }else conns[x.id]?.send({type:'bogus'});
+  update();broadcast();
+  if(auto&&!room.claims.length){clearInterval(auto);callOne();auto=setInterval(callOne,10000)}
+}
+function pending(){
+  const box=$('pending');box.innerHTML='';
+  (room.claims||[]).forEach((x,k)=>{
+    const p=room.players[x.id];if(!p)return;
+    const d=document.createElement('div');d.className='claim';
+    const h=document.createElement('p');h.textContent='✋ '+p.name+' claims '+x.prize+(x.ok?' — ✅ check says correct':' — ❌ check says not complete');
+    const t=document.createElement('div');t.className='g t';
+    p.ticket.forEach(n=>{const c=document.createElement('div');c.textContent=n||'';if(n&&room.called.includes(n))c.className='on';t.append(c)});
+    d.append(h,t,button('👍 Approve',()=>decide(k,true)),button('👎 Reject',()=>decide(k,false)));
+    box.append(d);
+  });
+}
 function callOne(){
+  if(room.claims?.length)return say('Check the claim first: Approve or Reject.');
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
   if(!left.length||room.winners['Full House'])return stop();
   room.called.push(left[Math.random()*left.length|0]);update();broadcast();
@@ -245,7 +273,7 @@ $('next').onclick=()=>{
 };
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
-  stop();room.called=[];room.winners={};room.round++;
+  stop();room.called=[];room.winners={};room.claims=[];room.round++;
   Object.values(room.players).forEach(p=>{if(p.ok){p.ticket=ticket();p.color=color()}});
   update();broadcast();
 };
@@ -303,7 +331,8 @@ function connect(){
     });
     hostConn.on('data',d=>{
       if(d.type==='state'){say('You are in. Tap numbers as they are called.');render(d)}
-      else if(d.type==='bogus')say('That claim is not complete yet. Check your marked numbers.');
+      else if(d.type==='bogus')say('Claim not approved. Check your numbers.');
+      else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
       else if(d.type==='removed'){peer=null;p.destroy();$('game').hidden=true;say('The admin removed you.')}
     });
     hostConn.on('close',retry);
