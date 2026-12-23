@@ -9,7 +9,7 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191424;--card:#251e36;--ink:#f3eefc;--line:#4a3f66;--accent:#f06595;--hit:#e8b100}}
 body{margin:0;padding:12px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;text-align:center}
 main{max-width:600px;margin:auto}
-button,input{font:inherit;padding:10px 14px;margin:4px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button,input,select{font:inherit;padding:10px 14px;margin:4px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 #num{font-size:4.5rem;font-weight:800;color:var(--accent)}
 .g{display:grid;gap:3px;margin:10px 0}
 .g>*{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:6px 0;margin:0;min-width:0}
@@ -29,6 +29,10 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .fun{font-size:2.6rem}.fun span{display:inline-block;margin:0 6px;animation:hop 1s infinite alternate}.fun span:nth-child(even){animation-delay:.5s}
 @keyframes hop{to{transform:translateY(-10px) rotate(12deg)}}
 @media(prefers-reduced-motion:reduce){.fun span{animation:none}}
+#admin .boss{font-size:2.4rem}#admin .boss b{display:block;font-size:1.3rem;color:var(--accent)}
+#line{font-weight:700;font-size:1.15rem}
+#admin>button{background:var(--hit);color:#2b2140;font-weight:700;border:2px solid var(--accent);border-radius:30px}
+#admin .b>div:nth-child(odd){border-radius:50%}
 </style>
 </head>
 <body>
@@ -42,10 +46,13 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 </section>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
+<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label></p>
 <div id="num">–</div>
 <p id="recent"></p>
 <div id="admin" hidden>
-<button id="share">Copy invite link</button><button id="call">Start auto calling</button><button id="new">New round</button>
+<div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
+<p id="line">Sab aa gaye? Chalo shuru karein! 🥁</p>
+<button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (10 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button>
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
@@ -107,7 +114,22 @@ function leave(){
     removeEventListener('popstate',leave);removeEventListener('beforeunload',warn);history.back();
   }else history.pushState({game:1},'');
 }
+let lastSpoken=0;
+const WORD={'en-IN':'Number','hi-IN':'नंबर','mr-IN':'क्रमांक'};
+function speak(n){
+  const lang=$('lang').value;
+  if(!lang||!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(WORD[lang]+' '+n);
+  u.lang=lang;u.rate=.9;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
+  if(v)u.voice=v;
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+$('lang').value=load('housie-lang')||'';
+$('lang').onchange=()=>{store('housie-lang',$('lang').value);lastSpoken=Number($('num').textContent)||0;speak(lastSpoken||1)};
 function show(called,winners,round){
+  const last=called[called.length-1];
+  if(last&&last!==lastSpoken){lastSpoken=last;speak(last)}
   guard();
   announce(winners,round);
   $('home').hidden=true;$('game').hidden=false;
@@ -164,12 +186,18 @@ function callOne(){
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
   if(!left.length||room.winners['Full House'])return stop();
   room.called.push(left[Math.random()*left.length|0]);update();broadcast();
+  const lines=['Dhyan se suno, phir mat bolna! 👂','Kiska number aaya? 🤔','Ticket dekho, chai baad mein! ☕','Arre wah, kya number nikala! 🤩','Jaldi mark karo, bhai log! ✍️','Jeetne wala party dega! 🍕'];
+  $('line').textContent=lines[Math.random()*lines.length|0];
 }
-function stop(){clearInterval(auto);auto=null;$('call').textContent='Start auto calling'}
+function stop(){clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (10 sec)'}
 $('call').onclick=()=>{
   if(auto)return stop();
   if(room.winners['Full House'])return say('Full House is won. Start a new round.');
-  callOne();auto=setInterval(callOne,10000);$('call').textContent='Pause calling';
+  callOne();auto=setInterval(callOne,10000);$('call').textContent='⏸️ Thoda ruko';
+};
+$('next').onclick=()=>{
+  if(room.winners['Full House'])return say('Full House is won. Start a new round.');
+  stop();callOne();
 };
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
