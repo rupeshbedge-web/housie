@@ -92,7 +92,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 33</small>
+<small>Version 34</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -111,7 +111,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <p id="recent"></p>
 <div id="admin" hidden>
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
-<button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (5 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button>
+<button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (5 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button><button id="close">🚪 Close game</button>
 <p><label>💰 Points per ticket <input id="point" type="number" inputmode="numeric" min="1" max="10000" step="1" style="width:6em"></label></p>
 <p><label><input type="checkbox" id="autook"> ⚡ Auto approve claims</label></p>
 <div id="pending"></div>
@@ -142,7 +142,11 @@ function Peer(hostId){
     if(hostId||!opened){opened=true;peer.emit('open')}
   }));
   client.on('error',()=>peer.emit('error',{type:'relay'}));
+  peer.watchClosed=code=>client.subscribe(ROOT+'closed/'+code,{qos:1},()=>{});
+  /* kept by the relay, so people who open the old link later are told too */
+  peer.markClosed=code=>client.publish(ROOT+'closed/'+code,'{"closed":true}',{qos:1,retain:true});
   client.on('message',(t,raw)=>{
+    if(t.startsWith(ROOT+'closed/'))return peer.emit('closed');
     let m;try{m=JSON.parse(raw)}catch(e){return}
     if(!hostId){if(link)link.emit('data',m);return}
     if(!/^p[a-z0-9]+$/.test(m.from)||!m.data)return;
@@ -193,7 +197,7 @@ function celebrate(list){
   add('line',WIN_DIALOGS[i]);
   for(let k=0;k<18;k++){const c=add('bit',['🎊','🎉','⭐','💰','🥳'][k%5]);c.style.left=Math.random()*92+'%';c.style.animationDelay=Math.random()*2+'s'}
   pop.hidden=false;pop.onclick=()=>pop.hidden=true;
-  navigator.vibrate?.([200,100,200]);claps();clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,5000);
+  navigator.vibrate?.([200,100,200]);fanfare();claps();sayWinners(list);clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,3000);
 }
 function announce(winners,round){
   if(seen&&round===seenRound){
@@ -252,6 +256,24 @@ function burst(at,len,freq,vol){
 }
 function drum(){if(soundOn&&audio){for(let i=0;i<24;i++)burst(i*.05,.08,180,.5+i/24);burst(1.25,.5,120,2)}}
 function claps(){if(soundOn&&audio)for(let i=0;i<60;i++)burst(Math.random()*2,.05,1500+Math.random()*1500,.6)}
+function fanfare(){
+  if(!soundOn||!audio)return;
+  [523,659,784,1047,784,1047].forEach((f,i)=>{
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.14;
+    o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.01,t+(i===5?.6:.14));
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+(i===5?.6:.14));
+  });
+}
+/* Says who won. Uses the chosen voice language, or English when Awaaz is Off; Sound off mutes it */
+function sayWinners(list){
+  if(!soundOn||!window.speechSynthesis)return;
+  const lang=$('lang').value||'en-IN';
+  const text=list.map(([prize,name])=>({'en-IN':name+' won the '+prize+'!','hi-IN':prize+' के विजेता हैं '+name+'!','mr-IN':prize+' चे विजेते आहेत '+name+'!'})[lang]).join(' ');
+  const u=new SpeechSynthesisUtterance(text),v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
+  u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.9;
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+const tooLate=prize=>'⏰ Too late! You missed '+prize+': claim before the next number.';
 const soundLabel=()=>$('sound').textContent=soundOn?'🔔 Sound on':'🔕 Sound off';
 soundLabel();$('sound').onclick=()=>{soundOn=!soundOn;store('housie-sound',soundOn);soundLabel()};
 /* Emoji taunts */
@@ -337,7 +359,7 @@ function update(){
   $('pending').after($('player'));
   document.body.classList.toggle('bossplays',!!boss?.ok);
   $('bossjoin').hidden=!!boss;$('player').hidden=!boss?.ok;
-  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(!room.winners[prize])makeClaim('boss',boss,prize,marks)},room.code);
+  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(!room.winners[prize]&&makeClaim('boss',boss,prize,marks)==='late')say(tooLate(prize))},room.code);
   who(names());
   extras(scoreList(),isHot(),(room.claims||[]).length);
   emojiBar(e=>shout(e,'👑 Boss'));
@@ -386,8 +408,9 @@ function needed(t,prize){
   const row=r=>t.slice(r*9,r*9+9).filter(Boolean);
   return {'Corners':[row(0)[0],row(0)[4],row(2)[0],row(2)[4]],'Top line':row(0),'Middle line':row(1),'Bottom line':row(2),'Full House':t.filter(Boolean)}[prize]||null;
 }
+let hostPeer;
 function hostRoom(){
-  const peer=new Peer('housie-room-'+room.code);
+  const peer=hostPeer=new Peer('housie-room-'+room.code);
   peer.on('open',()=>say('Room code: '+room.code+'. Keep this page open.'));
   peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},3000));
   peer.on('error',e=>{say('Connection problem ('+e.type+'). Retrying…');if(peer.destroyed)setTimeout(hostRoom,5000)});
@@ -402,19 +425,26 @@ function hostRoom(){
     }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
       if(Date.now()-(lastShout[d.id]||0)>2000){lastShout[d.id]=Date.now();shout(d.e,p.name)}
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
-      if(!makeClaim(d.id,p,d.prize,d.marks))c.send({type:'wait'});
+      const r=makeClaim(d.id,p,d.prize,d.marks,d.at);
+      if(r==='late')c.send({type:'late',prize:d.prize});else if(!r)c.send({type:'wait'});
     }
   }));
 }
 /* One claim button for all tickets: pick the ticket that fits this prize best */
-function makeClaim(id,p,prize,sheets){
+function makeClaim(id,p,prize,sheets,at){
+  /* 'at' is how many numbers the player's screen showed: a claim already on its way is not punished */
+  const calls=at===room.called.length-1?room.called.slice(0,at):room.called,before=calls.slice(0,-1);
   const checks=p.tickets.map((tk,k)=>{
     const t=tk.ticket,sent=Array.isArray(sheets?.[k])?sheets[k]:[],marks=sent.filter(n=>n&&t.includes(n));
-    const good=n=>marks.includes(n)&&room.called.includes(n),need=needed(t,prize);
-    const won=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
+    const good=n=>marks.includes(n)&&calls.includes(n),need=needed(t,prize);
+    const complete=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
+    /* missed: the prize could already be claimed before the latest number */
+    const late=complete&&(need?need.every(n=>before.includes(n)):t.filter(n=>n&&before.includes(n)).length>=5);
+    const won=complete&&!late;
     const score=need?need.filter(n=>marks.includes(n)).length/need.length:marks.filter(good).length;
-    return {k,marks,won,score,wrong:marks.filter(n=>!room.called.includes(n)).length};
+    return {k,marks,won,late,score,wrong:marks.filter(n=>!room.called.includes(n)).length};
   }).sort((a,b)=>b.won-a.won||b.score-a.score||a.wrong-b.wrong);
+  if(!checks.some(x=>x.won)&&checks.some(x=>x.late))return 'late';
   const {k,marks,won}=checks[0];
   room.claims=room.claims||[];
   if(room.claims.some(x=>x.id===id&&x.prize===prize))return;
@@ -440,7 +470,7 @@ function decide(k,yes,quiet){
   }else if(x.id==='boss')say('Your claim was not approved. Check your numbers.');
   else conns[x.id]?.send({type:'bogus'});
   update();broadcast();
-  if(auto&&!quiet&&!room.claims.length){clearInterval(auto);const go=()=>auto=setInterval(callOne,5000);if(yes)auto=setTimeout(go,5000);else go();say('Next number in '+(yes?10:5)+' seconds…')}
+  if(auto&&!quiet&&!room.claims.length){clearInterval(auto);const go=()=>auto=setInterval(callOne,5000);if(yes)auto=setTimeout(go,3000);else go();say('Next number in '+(yes?8:5)+' seconds…')}
 }
 function pending(){
   const box=$('pending');box.innerHTML='';
@@ -516,6 +546,15 @@ $('bossplay').onclick=()=>{
   const p=room.players.boss={name:$('bossname').value.trim().slice(0,20)||'Boss',ok:true,want:howMany($('bosscount').value)};
   deal(p);update();broadcast();say('You are in. Your tickets are below.');
 };
+/* Stop asking "leave the game?" once the game is over */
+function unguard(){removeEventListener('popstate',leave);removeEventListener('beforeunload',warn)}
+$('close').onclick=()=>{
+  if(!confirm('Close this game for good? Nobody can join with its link again, and scores are deleted.'))return;
+  stop();const old=hostPeer;old.markClosed(room.code);setTimeout(()=>old.destroy(),2000);
+  try{localStorage.removeItem('housie-admin2')}catch(e){}
+  room=null;unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
+  say('🚪 Game closed. You can close this page now.');
+};
 $('share').onclick=()=>{
   const link=location.origin+location.pathname+'?room='+room.code;
   navigator.clipboard.writeText(link).then(()=>say('Link copied. Room code: '+room.code),()=>say(link));
@@ -535,7 +574,7 @@ function render(s){
   }
   show(s.called,s.winners,s.round);
   $('player').hidden=false;
-  paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks}),me.code);
+  paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code);
 }
 /* Tickets and claim buttons, used by players and by the admin who plays */
 function paint(s,sendClaim,code){
@@ -589,6 +628,13 @@ function connect(){
   retryTimer=setTimeout(retry,15000);
   p.on('error',retry);
   p.on('open',()=>{
+    p.watchClosed(me.code);
+    p.on('closed',()=>{
+      if(p!==peer)return;
+      peer=null;p.destroy();clearInterval(asking);clearTimeout(retryTimer);unguard();
+      document.body.classList.remove('playing');$('pop').hidden=true;$('game').hidden=true;$('home').hidden=false;
+      say('🚪 This game is closed. Ask the admin for a new link.');
+    });
     hostConn=p.connect('housie-room-'+me.code,{reliable:true});
     hostConn.on('open',()=>{clearTimeout(retryTimer);say('Waiting for the admin to allow you… Check that the admin page is open.');
       const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name,tickets:me.tickets,marks:mySheets,away:document.hidden});
@@ -598,6 +644,7 @@ function connect(){
       if(d.type==='state'){if(!d.watch&&Date.now()>holdMsg)say('You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='lobby'){document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='emoji')fly(d.e,d.name);
+      else if(d.type==='late')holdMsg=Date.now()+6000,say(tooLate(d.prize));
       else if(d.type==='bogus')holdMsg=Date.now()+6000,say('Claim not approved. Check your numbers.');
       else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
       else if(d.type==='removed'){peer=null;p.destroy();document.body.classList.remove('playing');$('game').hidden=true;say('The admin removed you.')}
