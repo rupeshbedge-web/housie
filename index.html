@@ -65,13 +65,6 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .playing main p{margin:3px 0;font-size:.85rem}
 .playing #dialog{font-size:.95rem}
 .playing select{padding:3px 8px}
-.playing.many #who,.playing.many #dialog{display:none}
-.playing.many #num{font-size:2.4rem}
-.playing.many #tickets .paper{margin:6px 0 0;padding:3px 6px}
-.playing.many #tickets .top{font-size:.75rem}
-.playing.many #tickets .g{margin-top:1px}
-.playing.many #tickets .g>button{min-height:31px;font-size:1.05rem}
-.playing.many #claimbar button{padding:4px 7px;font-size:.75rem}
 #players h3{margin:14px 0 4px;font-size:1rem;text-align:left}
 .pl{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 10px;margin:6px 0;text-align:left}
 .pl.wait{border:2px solid var(--accent)}
@@ -88,19 +81,18 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .fly small{display:block;font-size:.75rem;font-weight:700;background:var(--card);border-radius:8px;padding:1px 6px}
 @keyframes fly{to{transform:translateY(-65vh);opacity:0}}
 @media(prefers-reduced-motion:reduce){.fly{animation:none;bottom:90px}}
-.playing.many #dialog.special{display:block}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 26</small>
+<small>Version 29</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
 <p id="login" hidden><input id="pass" type="password" placeholder="Admin password"><button id="create">Open admin room</button></p>
 <p id="choose" hidden><button id="resume">⏯️ Resume old game</button><button id="fresh">🆕 Create new game</button></p>
-<p id="joinbox"><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option><option value="3">🎟️ 3 tickets</option><option value="4">🎟️ 4 tickets</option></select><button id="join">Join</button></p>
+<p id="joinbox"><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="join">Join</button></p>
 </section>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
@@ -168,13 +160,14 @@ const say=t=>$('msg').textContent=t;
 let room,me,hostConn,mySheets=[];
 const conns={};
 
-function ticket(){
+/* used: numbers already on this player's other ticket, so the two never share one */
+function ticket(used=new Set()){
   let rows;
   do{rows=[0,1,2].map(()=>shuffle([0,1,2,3,4,5,6,7,8]).slice(0,5))}while(new Set(rows.flat()).size<9);
   const cells=Array(27).fill(0);
   for(let c=0;c<9;c++){
     const r=[0,1,2].filter(i=>rows[i].includes(c)),lo=c?c*10:1,hi=c==8?90:c*10+9;
-    const n=shuffle(Array.from({length:hi-lo+1},(_,i)=>lo+i)).slice(0,r.length).sort((a,b)=>a-b);
+    const n=shuffle(Array.from({length:hi-lo+1},(_,i)=>lo+i).filter(x=>!used.has(x))).slice(0,r.length).sort((a,b)=>a-b);
     r.forEach((row,i)=>cells[row*9+c]=n[i]);
   }
   return cells;
@@ -303,13 +296,17 @@ function button(text,fn){const b=document.createElement('button');b.textContent=
 const running=()=>room.called.length>0&&!room.winners['Full House'];
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
 const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
-const MAX_TICKETS=4;
+const MAX_TICKETS=2;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
 /* New tickets for a player, each with its own colour and number */
 function deal(p){
   const cols=shuffle([...COLORS]);
-  p.tickets=Array.from({length:howMany(p.want)},(_,i)=>({ticket:ticket(),color:cols[i],no:'A'+String(++room.count).padStart(2,'0')}));
+  const used=new Set();
+  p.tickets=Array.from({length:howMany(p.want)},(_,i)=>{
+    const cells=ticket(used);cells.forEach(n=>n&&used.add(n));
+    return {ticket:cells,color:cols[i],no:'A'+String(++room.count).padStart(2,'0')};
+  });
 }
 function update(){
   store('housie-admin2',room);
@@ -484,7 +481,6 @@ function render(s){
   }
   show(s.called,s.winners,s.round);
   $('player').hidden=false;
-  document.body.classList.toggle('many',s.tickets.length>2);
   const box=$('tickets');box.innerHTML='';
   const sheets=mySheets=[];
   s.tickets.forEach((tk,k)=>{
@@ -497,7 +493,7 @@ function render(s){
     const draw=()=>{
       grid.innerHTML='';
       tk.ticket.forEach(n=>{
-        const b=button(n||'',()=>{sheets[k]=sheets[k].includes(n)?sheets[k].filter(x=>x!==n):[...sheets[k],n];store(key,sheets[k]);draw()});
+        const b=button(n||'',()=>{if(sheets[k].includes(n))return;/* a mark is final */sheets[k]=[...sheets[k],n];store(key,sheets[k]);draw()});
         b.disabled=!n;if(sheets[k].includes(n))b.className='on';
         grid.append(b);
       });
@@ -508,6 +504,8 @@ function render(s){
       paper.classList.add('claimed');
       const flag=document.createElement('div');flag.className='flag';flag.textContent='✋ Claimed '+mine.join(', ')+' with this ticket';paper.append(flag);
     }
+    /* While a claim waits, show only the claimed ticket (calling is paused, so nothing is missed) */
+    paper.hidden=(s.claimed||[]).length>0&&!mine.length;
     box.append(paper);
   });
   const bar=$('claimbar');bar.innerHTML='';
@@ -567,7 +565,7 @@ $('fresh').onclick=()=>{
 $('join').onclick=join;
 $('code').value=new URLSearchParams(location.search).get('room')||'';
 const saved=load('housie-me');
-if(saved){$('name').value=saved.name;$('count').value=Math.min(saved.tickets||1,4)}
+if(saved){$('name').value=saved.name;$('count').value=Math.min(saved.tickets||1,2)}
 </script>
 </body>
 </html>
