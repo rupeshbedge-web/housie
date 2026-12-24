@@ -91,12 +91,15 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 #news{display:block;width:100%;box-sizing:border-box;background:var(--hit);color:#2b2140;font-weight:700;border:2px solid var(--accent);white-space:pre-wrap;overflow-wrap:anywhere}
 #count5{position:fixed;left:16px;right:16px;top:20%;max-width:420px;margin:auto;background:var(--accent);color:var(--bg);border:4px solid var(--hit);border-radius:20px;padding:20px;z-index:10;font-weight:800;font-size:1.4rem}
 #count5 b{display:block;font-size:6rem;line-height:1.1}
+#annBox{border:3px solid var(--hit);border-radius:14px;padding:8px;margin:8px 0;background:var(--card)}
+#annBox div{display:flex;gap:4px;align-items:center}
+#annText{flex:1;min-width:0;border:2px solid var(--accent)}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 36</small>
+<small>Version 37</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -115,11 +118,11 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <p id="dialog"></p>
 <p id="recent"></p>
 <div id="admin" hidden>
+<div id="annBox"><b>📢 Announcement to all players</b><div><input id="annText" placeholder="Type your message here" maxlength="200" aria-label="Announcement"><button id="annSend">Send</button></div></div>
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
 <button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (5 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button><button id="close">🚪 Close game</button>
 <p><label>💰 Points per ticket <input id="point" type="number" inputmode="numeric" min="1" max="10000" step="1" style="width:6em"></label></p>
 <p><label><input type="checkbox" id="autook"> ⚡ Auto approve claims</label></p>
-<p><input id="annText" placeholder="Message to all players" maxlength="200" aria-label="Announcement"><button id="annSend">📢 Send</button></p>
 <div id="pending"></div>
 <p id="bossjoin"><input id="bossname" placeholder="Your name" maxlength="20" value="Boss"><select id="bosscount" aria-label="Your tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="bossplay">🙋 Main bhi khelunga</button></p>
 <div id="players"></div>
