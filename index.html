@@ -94,12 +94,17 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 #annBox{border:3px solid var(--hit);border-radius:14px;padding:8px;margin:8px 0;background:var(--card)}
 #annBox div{display:flex;gap:4px;align-items:center}
 #annText{flex:1;min-width:0;border:2px solid var(--accent)}
+#reject{position:fixed;left:16px;right:16px;top:16%;max-width:420px;margin:auto;background:var(--card);border:5px solid #c92a2a;border-radius:16px;padding:16px;z-index:11;font-weight:700;box-shadow:0 8px 30px #0008}
+#reject h2{margin:0 0 6px;color:#c92a2a}
+#reject .nums{font-size:1.8rem;background:#c92a2a;color:#fff;border-radius:10px;padding:6px;overflow-wrap:anywhere}
+#deny{position:fixed;left:16px;right:16px;top:8%;max-width:420px;margin:auto;background:#c92a2a;color:#fff;border-radius:16px;padding:18px;z-index:12;font-weight:800;font-size:1.3rem;box-shadow:0 8px 30px #0008}
+#count5{z-index:13}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 37</small>
+<small>Version 40</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -135,6 +140,8 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 </section>
 <div id="pop" role="alert" hidden></div>
 <div id="count5" role="alert" hidden></div>
+<div id="deny" role="alert" hidden></div>
+<div id="reject" role="alertdialog" hidden></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
@@ -197,19 +204,22 @@ function ticket(used=new Set()){
   return cells;
 }
 const WIN_DIALOGS=['भाई जीत गया! अब पार्टी कब है? 🍕','अरे वाह! आज तो किस्मत जेब में है! 😎','बाकी सब टिकट देखते रह गए! 😂','सीटी बजाओ, अपना हीरो आ गया! 📣','भावा, जिंकलास रे! पार्टी पाहिजे! 🥳','एकच नंबर भावा! 👑','काय नशीब आहे राव! 🔥','आता पार्टी दिल्याशिवाय सुटका नाही! 😜'];
-let lastWin=-1;
-function celebrate(list){
-  const pop=$('pop');pop.textContent='';
+let lastWin=-1,onScreen=[];
+function celebrate(fresh){
+  const pop=$('pop');
+  /* a second win while the first is still up joins it */
+  const list=onScreen=pop.hidden?fresh:[...onScreen.filter(([p])=>!fresh.some(([q])=>q===p)),...fresh];pop.textContent='';
   const add=(cls,text)=>{const d=document.createElement('div');d.className=cls;d.textContent=text;pop.append(d);return d};
   add('cup','🏆');
-  list.forEach(([prize,name])=>{add('hero',name);add('prize','जीत गया '+prize+'! 🎉')});
+  [...new Set(list.map(x=>x[1]))].forEach(name=>{add('hero',name);add('prize','जीत गया '+list.filter(x=>x[1]===name).map(x=>x[0]).join(' + ')+'! 🎉')});
   let i;do{i=Math.random()*WIN_DIALOGS.length|0}while(i===lastWin);lastWin=i;
   add('line',WIN_DIALOGS[i]);
   for(let k=0;k<18;k++){const c=add('bit',['🎊','🎉','⭐','💰','🥳'][k%5]);c.style.left=Math.random()*92+'%';c.style.animationDelay=Math.random()*2+'s'}
   pop.hidden=false;pop.onclick=()=>pop.hidden=true;
   navigator.vibrate?.([200,100,200]);fanfare();claps();sayWinners(list);clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,3000);
 }
-function announce(winners,round){
+function announce(winners,round,waiting){
+  if(waiting&&round===seenRound)return; /* wait until every claim is decided */
   if(seen&&round===seenRound){
     const fresh=Object.keys(winners).filter(p=>!seen.includes(p));
     if(fresh.length)celebrate(fresh.map(p=>[p,winners[p]]));
@@ -283,6 +293,7 @@ function sayWinners(list){
   u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.9;
   speechSynthesis.cancel();speechSynthesis.speak(u);
 }
+const LOCKED='🔒 Full House opens after all other prizes are finished.';
 const tooLate=prize=>'⏰ Too late! You missed '+prize+': claim before the next number.';
 function beep(freq,len){
   if(!soundOn||!audio)return;
@@ -292,14 +303,14 @@ function beep(freq,len){
 }
 /* 5, 4, 3, 2, 1 before the first number. 0 cancels it */
 let countTimer;
-function countdown(n){
+function countdown(n,again){
   clearTimeout(countTimer);
   const box=$('count5');box.hidden=n<1;
   if(n<1)return;
-  box.textContent='🎬 Game shuru ho raha hai!';
+  box.textContent=again?'▶️ Game phir se shuru!':'🎬 Game shuru ho raha hai!';
   const b=document.createElement('b');b.textContent=n;box.append(b);
   beep(n===1?1047:660,.3);
-  countTimer=setTimeout(()=>countdown(n-1),1000);
+  countTimer=setTimeout(()=>countdown(n-1,again),1000);
 }
 let newsTimer;
 function news(text){
@@ -307,6 +318,26 @@ function news(text){
   box.onclick=()=>box.hidden=true;beep(880,.5);navigator.vibrate?.(200);
   clearTimeout(newsTimer);newsTimer=setTimeout(()=>box.hidden=true,15000);
 }
+/* Tells the player why a claim was rejected; stays until OK is tapped */
+function rejected(d){
+  const box=$('reject');box.textContent='';
+  const add=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;box.append(e)};
+  add('h2','❌ Wrong claim! Rejected');
+  add('p',d.prize+(d.no?' · ticket '+d.no:''));
+  if(d.wrong?.length){add('p','Wrong numbers, not called yet:');add('p',d.wrong.join(', '),'nums')}
+  if(d.missing?.length)add('p','Missing for this prize: '+d.missing.join(', '));
+  if(d.short)add('p','Only '+d.short+' of 5 correct numbers.');
+  add('p','🚫 You cannot claim '+d.prize+' again in this round.');
+  box.append(button('OK',()=>box.hidden=true));
+  box.hidden=false;beep(180,.8);navigator.vibrate?.(500);
+}
+let denyTimer;
+function deny(name,prize){
+  const box=$('deny');box.textContent='❌ '+name+' ka '+prize+' claim galat! Rejected';box.hidden=false;
+  box.onclick=()=>box.hidden=true;beep(220,.6);
+  clearTimeout(denyTimer);denyTimer=setTimeout(()=>box.hidden=true,3000);
+}
+const isBanned=(id,prize)=>!!room.banned?.[id]?.includes(prize);
 const soundLabel=()=>$('sound').textContent=soundOn?'🔔 Sound on':'🔕 Sound off';
 soundLabel();$('sound').onclick=()=>{soundOn=!soundOn;store('housie-sound',soundOn);soundLabel()};
 /* Emoji taunts */
@@ -345,11 +376,11 @@ function oneAway(){
   return out;
 }
 const isHot=()=>room.called.length>0&&room.hot===room.called.length;
-function show(called,winners,round){
+function show(called,winners,round,waiting){
   const last=called[called.length-1];
   if(last&&last!==lastSpoken){lastSpoken=last;speak(last);party()}
   guard();
-  announce(winners,round);
+  announce(winners,round,waiting);
   $('home').hidden=true;$('game').hidden=false;
   $('num').textContent=called[called.length-1]||'–';
   $('recent').textContent=called.length+' called. Previous: '+(called.slice(-6,-1).reverse().join(', ')||'none');
@@ -360,7 +391,7 @@ function button(text,fn){const b=document.createElement('button');b.textContent=
 /* Admin */
 const running=()=>room.called.length>0&&!room.winners['Full House'];
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>missed(tk.ticket,z,room.called))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
 const MAX_TICKETS=2;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
@@ -381,8 +412,9 @@ function showPot(total,point){
   $('pot').textContent='💰 Game total: '+total+' points ('+point+' per ticket)';
 }
 function update(){
+  syncHouse();
   store('housie-admin2',room);
-  show(room.called,room.winners,room.round);
+  show(room.called,room.winners,room.round,(room.claims||[]).length);
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
   pending();
   $('autook').checked=!!room.autoApprove;
@@ -392,7 +424,7 @@ function update(){
   $('pending').after($('player'));
   document.body.classList.toggle('bossplays',!!boss?.ok);
   $('bossjoin').hidden=!!boss;$('player').hidden=!boss?.ok;
-  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(!room.winners[prize]&&makeClaim('boss',boss,prize,marks)==='late')say(tooLate(prize))},room.code);
+  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(room.winners[prize])return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code);
   who(names());
   extras(scoreList(),isHot(),(room.claims||[]).length);
   emojiBar(e=>shout(e,'👑 Boss'));
@@ -459,7 +491,7 @@ function hostRoom(){
       if(Date.now()-(lastShout[d.id]||0)>2000){lastShout[d.id]=Date.now();shout(d.e,p.name)}
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
       const r=makeClaim(d.id,p,d.prize,d.marks,d.at);
-      if(r==='late')c.send({type:'late',prize:d.prize});else if(!r)c.send({type:'wait'});
+      if(r==='banned')update(),broadcast();else if(r==='locked')c.send({type:'locked'});else if(r==='late')c.send({type:'late',prize:d.prize});else if(!r)c.send({type:'wait'});
     }
   }));
 }
@@ -469,14 +501,27 @@ function missed(t,prize,calls){
   const before=calls.slice(0,-1),need=needed(t,prize);
   return need?need.every(n=>before.includes(n)):t.filter(n=>n&&before.includes(n)).length>=5;
 }
+/* Full House opens when every other prize is won, or nobody can win it any more.
+   room.houseAt = how many numbers had been called when it opened */
+function syncHouse(){
+  const players=Object.entries(room.players).filter(([,p])=>p.ok);
+  const open=prize=>players.filter(([id])=>!isBanned(id,prize)).flatMap(([,p])=>p.tickets);
+  const done=prize=>room.winners[prize]||(players.length>0&&!(room.claims||[]).some(x=>x.prize===prize)&&open(prize).every(tk=>missed(tk.ticket,prize,room.called)));
+  if(!PRIZES.filter(z=>z!=='Full House').every(done))room.houseAt=null;
+  else if(room.houseAt==null)room.houseAt=room.called.length;
+}
+/* Full House can only be missed if it was already open when an earlier number was up */
+const lost=(t,prize,calls)=>(prize!=='Full House'||(room.houseAt!=null&&calls.length>room.houseAt))&&missed(t,prize,calls);
 function makeClaim(id,p,prize,sheets,at){
+  if(isBanned(id,prize))return 'banned';
+  if(prize==='Full House'&&room.houseAt==null)return 'locked';
   /* 'at' is how many numbers the player's screen showed: a claim already on its way is not punished */
   const calls=at===room.called.length-1?room.called.slice(0,at):room.called;
   const checks=p.tickets.map((tk,k)=>{
     const t=tk.ticket,sent=Array.isArray(sheets?.[k])?sheets[k]:[],marks=sent.filter(n=>n&&t.includes(n));
     const good=n=>marks.includes(n)&&calls.includes(n),need=needed(t,prize);
     const complete=need?need.every(good):t.filter(Boolean).filter(good).length>=5;
-    const late=missed(t,prize,calls),won=complete&&!late;
+    const late=lost(t,prize,calls),won=complete&&!late;
     const score=need?need.filter(n=>marks.includes(n)).length/need.length:marks.filter(good).length;
     return {k,marks,won,late,score,wrong:marks.filter(n=>!room.called.includes(n)).length};
   }).sort((a,b)=>b.won-a.won||b.score-a.score||a.wrong-b.wrong);
@@ -485,17 +530,29 @@ function makeClaim(id,p,prize,sheets,at){
   const {k,marks,won}=open[0];
   room.claims=room.claims||[];
   if(room.claims.some(x=>x.id===id&&x.prize===prize))return;
+  holdCountdown();
   room.claims.push({id,prize,ok:won,marked:marks,t:k});navigator.vibrate?.(300);
   if(room.autoApprove){autoDecide(room.claims.length-1);return true}
   update();broadcast();
 }
-/* The game's own check decides. A wrong claim does not delay the calling */
+/* The game's own check decides */
 function autoDecide(k){
   const x=room.claims[k],name=room.players[x.id]?.name;
-  decide(k,x.ok,!x.ok);
+  decide(k,x.ok);
   say('⚡ '+name+': '+x.prize+(x.ok?' approved ✅':' rejected ❌'));
 }
-function decide(k,yes,quiet){
+let sawReject=false;
+const runCalls=()=>{clearInterval(auto);auto=setInterval(callOne,5000);$('call').textContent='⏸️ Thoda ruko'};
+/* A claim arriving during a countdown puts it off until the claim is decided */
+function holdCountdown(){if(counting){counting=false;countdown(0);sendAll({type:'countdown',n:0});runCalls()}}
+function resume(bad,won){
+  if(counting){counting=false;countdown(0);sendAll({type:'countdown',n:0})}
+  clearInterval(auto);
+  if(bad){auto=setTimeout(()=>begin(()=>{callOne();if(!room.winners['Full House'])runCalls()},true),3000);say('Claim rejected. Countdown in 3 seconds…')}
+  else if(won){auto=setTimeout(runCalls,3000);say('Next number in 8 seconds…')}
+  else{runCalls();say('Next number in 5 seconds…')}
+}
+function decide(k,yes){
   const x=room.claims[k],p=room.players[x.id];
   room.claims.splice(k,1);
   if(yes&&p){
@@ -504,13 +561,25 @@ function decide(k,yes,quiet){
     const sc=room.scores[x.id]||(room.scores[x.id]={name:p.name,pts:0});sc.pts+=POINTS[x.prize];
     room.claims=room.claims.filter(y=>y.prize!==x.prize);
     if(x.prize==='Full House'){room.claims=[];stop()}
-  }else if(x.id==='boss')say('Your claim was not approved. Check your numbers.');
-  else conns[x.id]?.send({type:'bogus'});
+  }else if(p&&!x.ok){
+    room.banned=room.banned||{};(room.banned[x.id]=room.banned[x.id]||[]).push(x.prize);
+    const tk=p.tickets[x.t|0],marks=x.marked||[],need=needed(tk.ticket,x.prize),called=n=>room.called.includes(n);
+    const info={type:'rejected',prize:x.prize,no:tk.no,wrong:marks.filter(n=>!called(n)),
+      missing:need?need.filter(n=>!marks.includes(n)):[],short:need?0:marks.filter(called).length};
+    if(x.id==='boss')rejected(info);else conns[x.id]?.send(info);
+  }else if(x.id==='boss')say('Your claim was not approved.');
+  else conns[x.id]?.send({type:'bogus'}); /* admin turned down a correct claim: no ban */
+  if(!yes&&p){
+    sawReject=true;
+    Object.keys(room.players).forEach(id=>{if(id!==x.id)conns[id]?.send({type:'denied',name:p.name,prize:x.prize})});
+    if(x.id!=='boss')deny(p.name,x.prize);
+  }
   update();broadcast();
-  if(auto&&!quiet&&!room.claims.length){clearInterval(auto);const go=()=>auto=setInterval(callOne,5000);if(yes)auto=setTimeout(go,3000);else go();say('Next number in '+(yes?8:5)+' seconds…')}
+  if(!room.claims.length){const bad=sawReject;sawReject=false;if(auto)resume(bad,yes)}
 }
 function pending(){
   const box=$('pending');box.innerHTML='';
+  if(room.claims?.length>1){const h=document.createElement('p');h.className='verdict yes';h.textContent='✋ '+room.claims.length+' claims waiting';box.append(h)}
   (room.claims||[]).forEach((x,k)=>{
     const p=room.players[x.id],tk=p?.tickets?.[x.t|0];if(!tk)return;
     const d=document.createElement('div');d.className='claim';
@@ -555,8 +624,8 @@ function callOne(){
 const sendAll=m=>Object.keys(room.players).forEach(id=>conns[id]?.send(m));
 let counting=false;
 /* Count down on every screen, then call the first number */
-function begin(then){
-  counting=true;countdown(5);sendAll({type:'countdown',n:5});
+function begin(then,again){
+  counting=true;countdown(5,again);sendAll({type:'countdown',n:5,again});
   auto=setTimeout(()=>{counting=false;auto=null;countdown(0);then()},5000);
 }
 function stop(){if(counting){counting=false;countdown(0);sendAll({type:'countdown',n:0})}clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (5 sec)'}
@@ -575,7 +644,7 @@ $('next').onclick=()=>{
 };
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
-  stop();room.called=[];room.winners={};room.claims=[];room.hot=0;room.seenHot=[];room.round++;
+  stop();room.called=[];room.winners={};room.claims=[];room.banned={};$('reject').hidden=true;room.hot=0;room.seenHot=[];room.round++;
   Object.values(room.players).forEach(p=>{if(p.ok)deal(p)});
   update();broadcast();
 };
@@ -621,11 +690,11 @@ function render(s){
   document.body.classList.add('playing');
   who(s.who);
   if(s.watch){
-    show(s.called,s.winners,s.round);$('player').hidden=true;
+    show(s.called,s.winners,s.round,s.nclaims);$('player').hidden=true;
     say('🍿 Game already running. Wait for it to finish. Enjoy watching live!');
     return;
   }
-  show(s.called,s.winners,s.round);
+  show(s.called,s.winners,s.round,s.nclaims);
   $('player').hidden=false;
   paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code);
 }
@@ -660,7 +729,8 @@ function paint(s,sendClaim,code){
   });
   const bar=$('claimbar');bar.innerHTML='';
   PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>
-    {const gone=(s.missed||[]).includes(prize),b=button(gone?'⏰ '+prize+' missed':'✋ '+prize,()=>sendClaim(prize,sheets));b.disabled=gone;bar.append(b)});
+    {const gone=(s.missed||[]).includes(prize),locked=prize==='Full House'&&!s.house,no=(s.banned||[]).includes(prize);
+      const b=button(no?'🚫 '+prize+' rejected':gone?'⏰ '+prize+' missed':locked?'🔒 '+prize:'✋ '+prize,()=>sendClaim(prize,sheets));b.disabled=no||gone||locked;bar.append(b)});
 }
 function join(){
   const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
@@ -704,11 +774,14 @@ function connect(){
       heard=Date.now();
       if(d.type==='closed')return gone();
       if(d.type==='announce')return news(d.text);
-      if(d.type==='countdown')return countdown(Math.min(5,d.n|0));
+      if(d.type==='rejected')return rejected(d);
+      if(d.type==='denied')return deny(d.name,d.prize);
+      if(d.type==='countdown')return countdown(Math.min(5,d.n|0),d.again);
       if(d.type==='state'){if(!d.watch&&Date.now()>holdMsg)say('You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='lobby'){document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='emoji')fly(d.e,d.name);
       else if(d.type==='late')holdMsg=Date.now()+6000,say(tooLate(d.prize));
+      else if(d.type==='locked')holdMsg=Date.now()+6000,say(LOCKED);
       else if(d.type==='bogus')holdMsg=Date.now()+6000,say('Claim not approved. Check your numbers.');
       else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
       else if(d.type==='removed'){peer=null;p.destroy();document.body.classList.remove('playing');$('game').hidden=true;say('The admin removed you.')}
