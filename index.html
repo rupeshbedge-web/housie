@@ -79,12 +79,22 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .pl .info b{display:block}.pl .info small{opacity:.75}
 .pl button{margin:0;padding:8px 10px;font-size:.85rem;flex:none}
 .pl button.yes{background:#2b8a3e;border-color:#2b8a3e;color:#fff;font-weight:700}
+#hot{font-weight:800;background:var(--hit);color:#2b2140;border-radius:20px;padding:4px 10px}
+#scores{border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin:8px 0;text-align:left}
+#scores summary{font-weight:700;cursor:pointer}
+#scores div{display:flex;justify-content:space-between;padding:2px 0}
+#emojis button{font-size:1.3rem;padding:4px 10px;margin:2px}
+.fly{position:fixed;bottom:40px;font-size:2.4rem;pointer-events:none;z-index:8;text-align:center;animation:fly 2.5s ease-out forwards}
+.fly small{display:block;font-size:.75rem;font-weight:700;background:var(--card);border-radius:8px;padding:1px 6px}
+@keyframes fly{to{transform:translateY(-65vh);opacity:0}}
+@media(prefers-reduced-motion:reduce){.fly{animation:none;bottom:90px}}
+.playing.many #dialog.special{display:block}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 23</small>
+<small>Version 24</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -94,8 +104,9 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 </section>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
-<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label></p>
+<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label> <button id="sound" style="padding:3px 8px"></button></p>
 <div id="num">–</div>
+<p id="hot" hidden>🔥 कोई जीतने वाला है! One number away!</p>
 <p id="who"></p>
 <p id="dialog"></p>
 <p id="recent"></p>
@@ -108,6 +119,8 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 </div>
 <div id="player" hidden><div id="claimbar"></div><div id="tickets"></div></div>
 <div id="winners"></div>
+<div id="emojis"></div>
+<details id="scores" hidden><summary id="champ"></summary><div id="ranks" style="display:block"></div></details>
 </section>
 <div id="pop" role="alert" hidden></div>
 </main>
@@ -177,7 +190,7 @@ function celebrate(list){
   add('line',WIN_DIALOGS[i]);
   for(let k=0;k<18;k++){const c=add('bit',['🎊','🎉','⭐','💰','🥳'][k%5]);c.style.left=Math.random()*92+'%';c.style.animationDelay=Math.random()*2+'s'}
   pop.hidden=false;pop.onclick=()=>pop.hidden=true;
-  navigator.vibrate?.([200,100,200]);clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,5000);
+  navigator.vibrate?.([200,100,200]);claps();clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,5000);
 }
 function announce(winners,round){
   if(seen&&round===seenRound){
@@ -208,7 +221,8 @@ function speak(n){
   const w=x=>mr?(x==0?'शून्य':MR[x-1]):x;
   const one={'en-IN':'Single number ','hi-IN':'अकेला नंबर ','mr-IN':'एकटा नंबर '}[lang];
   const and={'en-IN':' and ','hi-IN':' और ','mr-IN':' आणि '}[lang];
-  const u=new SpeechSynthesisUtterance(d.length<2?one+w(n):w(d[0])+and+w(d[1])+', '+w(n));
+  const extra=lang!=='en-IN'&&CALLS[n]?'. '+CALLS[n]:'';
+  const u=new SpeechSynthesisUtterance((d.length<2?one+w(n):w(d[0])+and+w(d[1])+', '+w(n))+extra);
   const voices=speechSynthesis.getVoices();
   const find=c=>voices.find(v=>v.lang.replace('_','-').startsWith(c));
   const v=find(lang.slice(0,2))||(mr?find('hi'):null);
@@ -217,11 +231,62 @@ function speak(n){
 }
 const DIALOGS=['अरे भाई, नंबर आया है, तूफान नहीं! 😎','आज किस्मत अपनी गली में घूम रही है! 🕺','टिकट संभालो, असली पिक्चर अभी बाकी है! 🎬','एक नंबर और, फिर पार्टी पक्की! 🍕','दिल थाम के बैठो, अगला नंबर आ रहा है! 💓','जिसका नंबर कटा, उसका सीना चौड़ा! 💪','सो मत जाना हीरो, वरना इनाम गया! 😴','मोहल्ले में शोर है, कोई जीतने वाला है! 📣'];
 function party(){
-  $('dialog').textContent=DIALOGS[Math.random()*DIALOGS.length|0];
+  $('dialog').textContent=CALLS[lastSpoken]||DIALOGS[Math.random()*DIALOGS.length|0];
+  $('dialog').classList.toggle('special',!!CALLS[lastSpoken]);
   [$('num'),$('dialog')].forEach(el=>{el.classList.remove('zoom');void el.offsetWidth;el.classList.add('zoom')});
 }
 $('lang').value=load('housie-lang')||'';
 $('lang').onchange=()=>{store('housie-lang',$('lang').value);lastSpoken=Number($('num').textContent)||0;speak(lastSpoken||1)};
+/* Sounds are made in the browser, so no audio files are needed */
+let audio,soundOn=load('housie-sound')!==false,lastClaims=null;
+addEventListener('pointerdown',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}});
+function burst(at,len,freq,vol){
+  const buf=audio.createBuffer(1,audio.sampleRate*len,audio.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
+  const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();
+  src.buffer=buf;f.type='bandpass';f.frequency.value=freq;g.gain.value=vol;
+  src.connect(f).connect(g).connect(audio.destination);src.start(audio.currentTime+at);
+}
+function drum(){if(soundOn&&audio){for(let i=0;i<24;i++)burst(i*.05,.08,180,.5+i/24);burst(1.25,.5,120,2)}}
+function claps(){if(soundOn&&audio)for(let i=0;i<60;i++)burst(Math.random()*2,.05,1500+Math.random()*1500,.6)}
+const soundLabel=()=>$('sound').textContent=soundOn?'🔔 Sound on':'🔕 Sound off';
+soundLabel();$('sound').onclick=()=>{soundOn=!soundOn;store('housie-sound',soundOn);soundLabel()};
+/* Emoji taunts */
+const EMOJIS=['😂','🔥','😭','😎','👏'];
+function fly(e,name){
+  if(!EMOJIS.includes(e))return;
+  const d=document.createElement('div');d.className='fly';d.textContent=e;
+  const n=document.createElement('small');n.textContent=name;d.append(n);
+  d.style.left=5+Math.random()*70+'%';document.body.append(d);setTimeout(()=>d.remove(),2500);
+}
+function extras(scores,hot,claims){
+  if(lastClaims!==null&&claims>lastClaims)drum();
+  lastClaims=claims;
+  $('hot').hidden=!hot;
+  $('scores').hidden=!scores.length;
+  if(scores.length){
+    $('champ').textContent='👑 Champion of Marol: '+scores[0][0]+' ('+scores[0][1]+' points)';
+    const box=$('ranks');box.textContent='';
+    scores.forEach(([name,pts],i)=>{const r=document.createElement('div');[(i+1)+'. '+name,pts+' pts'].forEach(t=>{const e=document.createElement('span');e.textContent=t;r.append(e)});box.append(r)});
+  }
+}
+function emojiBar(send){
+  const box=$('emojis');if(box.childElementCount)return;
+  EMOJIS.forEach(e=>box.append(button(e,()=>send(e))));
+}
+/* Special calls, the same on every phone */
+const CALLS={1:'सबसे पहला, नंबर एक!',5:'हाथ की पाँच उंगलियाँ!',7:'थाला फॉर अ रीज़न!',8:'मोठा गोल, छोटा गोल!',9:'नऊ, आता येऊ!',10:'पूरे दस, बस बस!',11:'दो डंडे, गिनो पंडे!',13:'कुछ के लिए लकी, कुछ के लिए नहीं!',16:'सोलह बरस की बाली उमर!',18:'अब वोट डालो भाई!',21:'शगुन वाला इक्कीस!',22:'दो बत्तख, क्वॅक क्वॅक!',25:'पंचवीस, पार्टीची फीस!',33:'तेहेतीस, काय रे दोस्ता!',44:'चार चार, यारों का यार!',50:'आधी सेंचुरी, बॅट उचला!',55:'पंचावन्न, खिलाओ वड़ा पाव!',66:'छक्के पे छक्का!',75:'पंच्याहत्तर, भारी नंबर!',77:'दो हॉकी स्टिक!',88:'दो लड्डू साथ साथ!',90:'टॉप का नंबर, नब्बे!'};
+const POINTS={'Top 5':10,'Corners':10,'Top line':15,'Middle line':15,'Bottom line':15,'Full House':50};
+const scoreList=()=>Object.values(room.scores||{}).sort((a,b)=>b.pts-a.pts).map(x=>[x.name,x.pts]);
+/* Ticket and prize pairs that need exactly one more number. Top 5 is left out: it happens too often */
+function oneAway(){
+  const out=[];
+  Object.entries(room.players).forEach(([id,p])=>p.ok&&p.tickets.forEach(tk=>PRIZES.slice(1).forEach(prize=>{
+    if(!room.winners[prize]&&needed(tk.ticket,prize).filter(n=>!room.called.includes(n)).length===1)out.push(id+'|'+tk.no+'|'+prize);
+  })));
+  return out;
+}
+const isHot=()=>room.called.length>0&&room.hot===room.called.length;
 function show(called,winners,round){
   const last=called[called.length-1];
   if(last&&last!==lastSpoken){lastSpoken=last;speak(last);party()}
@@ -237,7 +302,7 @@ function button(text,fn){const b=document.createElement('button');b.textContent=
 /* Admin */
 const running=()=>room.called.length>0&&!room.winners['Full House'];
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
 const MAX_TICKETS=4;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
@@ -252,6 +317,8 @@ function update(){
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
   pending();
   who(names());
+  extras(scoreList(),isHot(),(room.claims||[]).length);
+  emojiBar(e=>shout(e,'👑 Boss'));
   const list=$('players');list.innerHTML='';
   const all=Object.entries(room.players),waiting=all.filter(([,p])=>!p.ok),joined=all.filter(([,p])=>p.ok);
   const card=([id,p])=>{
@@ -269,6 +336,8 @@ function update(){
   if(waiting.length){head('⏳ Waiting for you ('+waiting.length+')');waiting.forEach(card)}
   if(joined.length){head('✅ Joined ('+joined.length+') · 🎟️ '+plural(joined.reduce((n,[,p])=>n+p.tickets.length,0)));joined.forEach(card)}
 }
+const shout=(e,name)=>{fly(e,name);Object.keys(room.players).forEach(id=>conns[id]?.send({type:'emoji',e,name}))};
+const lastShout={};
 const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>conns[id]?.send(stateFor(p)));
 function startAdmin(){
   room=load('housie-admin2')||{code:rand(),called:[],winners:{},players:{},round:1,count:0};
@@ -293,6 +362,8 @@ function hostRoom(){
       if(!p.ok)p.want=howMany(d.tickets);
       conns[d.id]=c;
       update();c.send(stateFor(p));
+    }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
+      if(Date.now()-(lastShout[d.id]||0)>2000){lastShout[d.id]=Date.now();shout(d.e,p.name)}
     }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
       /* One claim button for all tickets: pick the ticket that fits this prize best */
       const checks=p.tickets.map((tk,k)=>{
@@ -314,6 +385,8 @@ function decide(k,yes){
   room.claims.splice(k,1);
   if(yes&&p){
     room.winners[x.prize]=p.name;
+    room.scores=room.scores||{};
+    const sc=room.scores[x.id]||(room.scores[x.id]={name:p.name,pts:0});sc.pts+=POINTS[x.prize];
     room.claims=room.claims.filter(y=>y.prize!==x.prize);
     if(x.prize==='Full House'){room.claims=[];stop()}
   }else conns[x.id]?.send({type:'bogus'});
@@ -357,7 +430,10 @@ function callOne(){
   if(room.claims?.length)return say('Check the claim first: Approve or Reject.');
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
   if(!left.length||room.winners['Full House'])return stop();
-  room.called.push(left[Math.random()*left.length|0]);update();broadcast();
+  room.called.push(left[Math.random()*left.length|0]);
+  const near=oneAway();
+  room.hot=near.some(k=>!(room.seenHot||[]).includes(k))?room.called.length:0;room.seenHot=near;
+  update();broadcast();
 
 }
 function stop(){clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (5 sec)'}
@@ -372,7 +448,7 @@ $('next').onclick=()=>{
 };
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
-  stop();room.called=[];room.winners={};room.claims=[];room.round++;
+  stop();room.called=[];room.winners={};room.claims=[];room.hot=0;room.seenHot=[];room.round++;
   Object.values(room.players).forEach(p=>{if(p.ok)deal(p)});
   update();broadcast();
 };
@@ -383,6 +459,8 @@ $('share').onclick=()=>{
 
 /* Player */
 function render(s){
+  extras(s.scores||[],s.hot,s.nclaims||0);
+  emojiBar(e=>hostConn.send({type:'emoji',id:me.id,e}));
   document.body.classList.add('playing');
   who(s.who);
   if(s.watch){
@@ -449,6 +527,7 @@ function connect(){
     hostConn.on('data',d=>{
       if(d.type==='state'){if(!d.watch)say('You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='lobby'){document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
+      else if(d.type==='emoji')fly(d.e,d.name);
       else if(d.type==='bogus')say('Claim not approved. Check your numbers.');
       else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
       else if(d.type==='removed'){peer=null;p.destroy();document.body.classList.remove('playing');$('game').hidden=true;say('The admin removed you.')}
