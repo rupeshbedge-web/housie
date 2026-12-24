@@ -94,7 +94,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 24</small>
+<small>Version 26</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -165,7 +165,7 @@ const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const rand=()=>Math.random().toString(36).slice(2,8).toUpperCase();
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const say=t=>$('msg').textContent=t;
-let room,me,hostConn;
+let room,me,hostConn,mySheets=[];
 const conns={};
 
 function ticket(){
@@ -327,7 +327,9 @@ function update(){
     const name=document.createElement('b');name.textContent=p.name;
     const sub=document.createElement('small');
     sub.textContent='🎟️ '+plural(p.ok?p.tickets.length:howMany(p.want))+(!p.ok&&running()?' · watching, game running':'');
-    info.append(name,sub);d.append(info);
+    info.append(name,sub);
+    if(p.ok){const st=document.createElement('small');st.style.display='block';st.textContent=activity(p);info.append(st)}
+    d.append(info);
     if(!p.ok&&!running()){const yes=button('✅ Confirm',()=>{p.ok=true;deal(p);update();broadcast()});yes.className='yes';d.append(yes)}
     d.append(button('Remove',()=>{conns[id]?.send({type:'removed'});delete room.players[id];room.claims=(room.claims||[]).filter(x=>x.id!==id);update();broadcast()}));
     list.append(d);
@@ -338,6 +340,17 @@ function update(){
 }
 const shout=(e,name)=>{fly(e,name);Object.keys(room.players).forEach(id=>conns[id]?.send({type:'emoji',e,name}))};
 const lastShout={};
+/* Is a joined player really playing? Their phone reports every 6 seconds */
+function activity(p){
+  if(!p.seen||Date.now()-p.seen>20000)return '🔴 Offline: phone closed, locked or no network';
+  if(p.away)return '🟡 Switched to another app';
+  let total=0,done=0;
+  p.tickets.forEach((tk,k)=>tk.ticket.forEach(n=>{if(n&&room.called.includes(n)){total++;if(p.marks?.[k]?.includes(n))done++}}));
+  if(!done&&total>=3)return '😴 Not playing';
+  if(total-done>=4)return '🟠 Falling behind';
+  return '🟢 Playing';
+}
+setInterval(()=>{if(room&&!$('admin').hidden)update()},10000);
 const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>conns[id]?.send(stateFor(p)));
 function startAdmin(){
   room=load('housie-admin2')||{code:rand(),called:[],winners:{},players:{},round:1,count:0};
@@ -360,6 +373,7 @@ function hostRoom(){
     if(d.type==='join'){
       if(!p)p=room.players[d.id]={name:String(d.name).slice(0,20),ok:false};
       if(!p.ok)p.want=howMany(d.tickets);
+      p.seen=Date.now();p.away=!!d.away;p.marks=Array.isArray(d.marks)?d.marks:[];
       conns[d.id]=c;
       update();c.send(stateFor(p));
     }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
@@ -472,7 +486,7 @@ function render(s){
   $('player').hidden=false;
   document.body.classList.toggle('many',s.tickets.length>2);
   const box=$('tickets');box.innerHTML='';
-  const sheets=[];
+  const sheets=mySheets=[];
   s.tickets.forEach((tk,k)=>{
     const key='housie-marks-'+me.code+'-'+s.round+'-'+tk.no;
     sheets[k]=load(key)||[];
@@ -521,7 +535,7 @@ function connect(){
   p.on('open',()=>{
     hostConn=p.connect('housie-room-'+me.code,{reliable:true});
     hostConn.on('open',()=>{clearTimeout(retryTimer);say('Waiting for the admin to allow you… Check that the admin page is open.');
-      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name,tickets:me.tickets});
+      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name,tickets:me.tickets,marks:mySheets,away:document.hidden});
       ask();clearInterval(asking);asking=setInterval(()=>{if(p===peer&&!p.destroyed)ask()},6000);
     });
     hostConn.on('data',d=>{
