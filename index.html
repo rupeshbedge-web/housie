@@ -99,6 +99,15 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 #reject .nums{font-size:1.8rem;background:#c92a2a;color:#fff;border-radius:10px;padding:6px;overflow-wrap:anywhere}
 #deny{position:fixed;left:16px;right:16px;top:8%;max-width:420px;margin:auto;background:#c92a2a;color:#fff;border-radius:16px;padding:18px;z-index:12;font-weight:800;font-size:1.3rem;box-shadow:0 8px 30px #0008}
 #count5{z-index:13}
+#result{position:fixed;left:16px;right:16px;top:8%;max-width:420px;max-height:80vh;overflow:auto;margin:auto;background:var(--card);color:var(--ink);border:5px solid var(--hit);border-radius:20px;padding:16px;z-index:10;box-shadow:0 8px 30px #0008}
+#result h2{margin:0 0 8px;color:var(--accent)}
+#result p{margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;font-weight:700;overflow-wrap:anywhere}
+#result button{background:var(--accent);color:var(--bg);font-weight:700;min-width:60%}
+#welcome{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:8}
+#welcome .hello{position:absolute;left:16px;right:16px;top:32%;max-width:380px;margin:auto;background:var(--accent);color:var(--bg);border:4px solid var(--hit);border-radius:16px;padding:16px;font-size:1.5rem;font-weight:800;overflow-wrap:anywhere;animation:zoom .7s ease-out}
+#welcome .ride{position:absolute;top:56%;left:100%;font-size:4.5rem;white-space:nowrap;animation:ride 3s linear forwards}
+@keyframes ride{to{left:-11rem}}
+@media(prefers-reduced-motion:reduce){#welcome .hello{animation:none}#welcome .ride{animation:none;left:calc(50% - 4.5rem)}}
 </style>
 </head>
 <body>
@@ -140,6 +149,8 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <details id="scores" hidden><summary id="champ"></summary><div id="ranks" style="display:block"></div></details>
 </section>
 <div id="pop" role="alert" hidden></div>
+<div id="result" role="alertdialog" aria-label="Game winners" hidden></div>
+<div id="welcome" role="status" hidden></div>
 <div id="count5" role="alert" hidden></div>
 <div id="deny" role="alert" hidden></div>
 <div id="reject" role="alertdialog" hidden></div>
@@ -377,11 +388,28 @@ function oneAway(){
   return out;
 }
 const isHot=()=>room.called.length>0&&room.hot===room.called.length;
-function show(called,winners,round,waiting){
+/* Winner names for everyone, a few seconds after the game ends; stays until Close is tapped */
+let resultFor='',resultTimer;
+function hideResult(){clearTimeout(resultTimer);resultFor='';$('result').hidden=true}
+function results(winners,round,prizes){
+  if(!winners['Full House']&&!prizes.every(z=>winners[z]))return hideResult();
+  if(resultFor===String(round))return; /* already shown or closed for this round */
+  resultFor=String(round);
+  resultTimer=setTimeout(()=>{
+    const box=$('result');box.textContent='';
+    const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;box.append(e)};
+    add('h2','🏆 Game over! Winners');
+    [...PRIZES].reverse().filter(z=>winners[z]).forEach(z=>add('p',(z==='Full House'?'🏠 ':'🎉 ')+z+': '+winners[z]));
+    box.append(button('✖ Close',()=>box.hidden=true));
+    $('pop').hidden=true;box.hidden=false;
+  },4000);
+}
+function show(called,winners,round,waiting,prizes=PRIZES){
   const last=called[called.length-1];
   if(last&&last!==lastSpoken){lastSpoken=last;speak(last);party()}
   guard();
   announce(winners,round,waiting);
+  results(winners,round,prizes);
   $('home').hidden=true;$('game').hidden=false;
   $('num').textContent=called[called.length-1]||'–';
   $('recent').textContent=called.length+' called. Previous: '+(called.slice(-6,-1).reverse().join(', ')||'none');
@@ -439,7 +467,7 @@ function pickTickets(p,n){
 function update(){
   syncHouse();
   store('housie-admin2',room);
-  show(room.called,room.winners,room.round,(room.claims||[]).length);
+  show(room.called,room.winners,room.round,(room.claims||[]).length,active());
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
   pending();
   prizePicker();
@@ -704,7 +732,7 @@ $('close').onclick=()=>{
   if(!confirm('Close this game for good? Nobody can join with its link again, and scores are deleted.'))return;
   stop();Object.values(conns).forEach(c=>c.send({type:'closed'}));const old=hostPeer;old.markClosed(room.code);setTimeout(()=>old.destroy(),2000);
   try{localStorage.removeItem('housie-admin2')}catch(e){}
-  room=null;unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
+  room=null;hideResult();unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
   say('🚪 Game closed. You can close this page now.');
 };
 $('share').onclick=()=>{
@@ -720,11 +748,11 @@ function render(s){
   document.body.classList.add('playing');
   who(s.who);
   if(s.watch){
-    show(s.called,s.winners,s.round,s.nclaims);$('player').hidden=true;
+    show(s.called,s.winners,s.round,s.nclaims,s.prizes);$('player').hidden=true;
     say('🍿 Game already running. Wait for it to finish. Enjoy watching live!');
     return;
   }
-  show(s.called,s.winners,s.round,s.nclaims);
+  show(s.called,s.winners,s.round,s.nclaims,s.prizes);
   $('player').hidden=false;
   paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code,n=>{
     me.tickets=n;store('housie-me',me);$('count').value=n;hostConn.send({type:'tickets',id:me.id,n});
@@ -771,12 +799,19 @@ function paint(s,sendClaim,code,sendPick){
     {const gone=(s.missed||[]).includes(prize),locked=prize==='Full House'&&!s.house,no=(s.banned||[]).includes(prize);
       const b=button(no?'🚫 '+prize+' rejected':gone?'⏰ '+prize+' missed':locked?'🔒 '+prize:'✋ '+prize,()=>sendClaim(prize,sheets));b.disabled=no||gone||locked;bar.append(b)});
 }
+/* Auto-rickshaw welcome, shown once when a player taps Join */
+let welcomeTimer;
+function welcome(name){
+  const box=$('welcome');box.textContent='';
+  [['hello',name+' aa gaya! 📣'],['ride','🛺💨']].forEach(([cls,text])=>{const d=document.createElement('div');d.className=cls;d.textContent=text;box.append(d)});
+  box.hidden=false;clearTimeout(welcomeTimer);welcomeTimer=setTimeout(()=>box.hidden=true,3200);
+}
 function join(){
   const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
   if(!name||!code)return say('Enter your name and the room code.');
   const old=load('housie-me');
   me={id:old&&old.code===code?old.id:rand()+rand(),name,code,tickets:Number($('count').value)};
-  store('housie-me',me);say('Connecting…');connect();
+  store('housie-me',me);welcome(name);say('Connecting…');connect();
 }
 let peer,retryTimer,asking;
 function connect(){
@@ -794,7 +829,7 @@ function connect(){
     const gone=()=>{
       if(p!==peer)return;
       peer=null;p.destroy();clearInterval(asking);clearTimeout(retryTimer);unguard();
-      document.body.classList.remove('playing');$('pop').hidden=true;$('game').hidden=true;$('home').hidden=false;
+      document.body.classList.remove('playing');$('pop').hidden=true;hideResult();$('game').hidden=true;$('home').hidden=false;
       say('🚪 This game is closed. Ask the admin for a new link.');
     };
     p.on('closed',gone);
