@@ -93,17 +93,20 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .bossplays #admin>button{padding:5px 10px;margin:2px;font-size:.85rem}
 #pot{font-weight:800;border:2px solid var(--hit);border-radius:20px;padding:3px 10px}
 #claimbar button:disabled{opacity:.45;text-decoration:line-through;border-color:var(--line)}
-#news{display:block;width:100%;box-sizing:border-box;background:var(--hit);color:#2b2140;font-weight:700;border:2px solid var(--accent);white-space:pre-wrap;overflow-wrap:anywhere}
 #count5{position:fixed;left:16px;right:16px;top:20%;max-width:420px;margin:auto;background:var(--accent);color:var(--bg);border:4px solid var(--hit);border-radius:20px;padding:20px;z-index:10;font-weight:800;font-size:1.4rem}
 #count5 b{display:block;font-size:6rem;line-height:1.1}
-#annBox{border:3px solid var(--hit);border-radius:14px;padding:8px;margin:8px 0;background:var(--card)}
-#annBox div{display:flex;gap:4px;align-items:center}
-#annText{flex:1;min-width:0;border:2px solid var(--accent)}
 #reject{position:fixed;left:16px;right:16px;top:16%;max-width:420px;margin:auto;background:var(--card);border:5px solid #c92a2a;border-radius:16px;padding:16px;z-index:11;font-weight:700;box-shadow:0 8px 30px #0008}
 #reject h2{margin:0 0 6px;color:#c92a2a}
 #reject .nums{font-size:1.8rem;background:#c92a2a;color:#fff;border-radius:10px;padding:6px;overflow-wrap:anywhere}
 #deny{position:fixed;left:16px;right:16px;top:8%;max-width:420px;margin:auto;background:#c92a2a;color:#fff;border-radius:16px;padding:18px;z-index:12;font-weight:800;font-size:1.3rem;box-shadow:0 8px 30px #0008}
 #count5{z-index:13}
+/* admin screen while a game runs: only what is needed to call numbers and play */
+.live #prizepick,.live #splitBox,.live h1,.live h1+small,.live #who{display:none}
+.live:not(.more) #strip,.live:not(.more) #admin>p:not(#bossjoin),.live:not(.more) #share,.live:not(.more) #new,.live:not(.more) #close{display:none!important}
+.live #num{font-size:2.6rem}
+.live #tickets .paper .g>button{min-height:38px}
+.live #claimbar button{padding:4px 7px}
+#more{font-size:.85rem;padding:4px 12px;margin:2px}
 #strip{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:6px 0}
 #strip span{background:var(--hit);color:#2b2140;border-radius:20px;padding:3px 10px;font-size:.85rem;font-weight:700}
 #splitPop{position:fixed;left:16px;right:16px;top:12%;max-width:420px;max-height:70vh;overflow:auto;margin:auto;background:var(--card);color:var(--ink);border:5px solid var(--hit);border-radius:20px;padding:16px;z-index:9;box-shadow:0 8px 30px #0008;cursor:pointer}
@@ -150,20 +153,19 @@ body.chatting{padding-bottom:200px}
 <p id="choose" hidden><button id="resume">⏯️ Resume old game</button><button id="fresh">🆕 Create new game</button></p>
 <p id="joinbox"><span class="avs" role="group" aria-label="Choose your avatar"></span><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="join">Join</button></p>
 </section>
-<button id="news" hidden aria-live="assertive"></button>
 <div id="pause" role="alert" hidden></div>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
 <p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label> <button id="sound" style="padding:3px 8px"></button></p>
 <p id="pot" hidden></p>
 <div id="strip" hidden></div>
+<button id="more" hidden></button>
 <div id="num">–</div>
 <p id="hot" hidden>🔥 कोई जीतने वाला है! One number away!</p>
 <p id="who"></p>
 <p id="dialog"></p>
 <p id="recent"></p>
 <div id="admin" hidden>
-<div id="annBox"><b>📢 Announcement to all players</b><div><input id="annText" placeholder="Type your message here" maxlength="200" aria-label="Announcement"><button id="annSend">Send</button></div></div>
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
 <button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (5 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button><button id="close">🚪 Close game</button>
 <p><label>💰 Points per ticket <input id="point" type="number" inputmode="numeric" min="1" max="10000" step="1" style="width:6em"></label></p>
@@ -180,7 +182,7 @@ body.chatting{padding-bottom:200px}
 <div id="emojis"></div>
 <details id="scores" hidden><summary id="champ"></summary><div id="ranks" style="display:block"></div></details>
 </section>
-<div id="chat" hidden><button id="chatHead">💬 Chat till the game starts ▾</button><div id="chatList" aria-live="polite"></div><div class="row"><input id="chatText" placeholder="Type a message" maxlength="100" aria-label="Chat message"><button id="chatSend">Send</button></div></div>
+<div id="chat" hidden><button id="chatHead">💬 Chat (before start and in breaks) ▾</button><div id="chatList" aria-live="polite"></div><div class="row"><input id="chatText" placeholder="Type a message" maxlength="100" aria-label="Chat message"><button id="chatSend">Send</button></div></div>
 <div id="splitPop" role="alertdialog" aria-label="Prize points" hidden></div>
 <div id="pop" role="alert" hidden></div>
 <div id="result" role="alertdialog" aria-label="Game winners" hidden></div>
@@ -368,12 +370,6 @@ function countdown(n,again){
   beep(n===1?1047:660,.3);
   countTimer=setTimeout(()=>countdown(n-1,again),1000);
 }
-let newsTimer;
-function news(text){
-  const box=$('news');box.textContent='📢 '+String(text).slice(0,200)+'  ✖';box.hidden=false;
-  box.onclick=()=>box.hidden=true;beep(880,.5);navigator.vibrate?.(200);
-  clearTimeout(newsTimer);newsTimer=setTimeout(()=>box.hidden=true,15000);
-}
 /* Tells the player why a claim was rejected; stays until OK is tapped */
 function rejected(d){
   const box=$('reject');box.textContent='';
@@ -410,7 +406,7 @@ function showPause(on){
   if(on&&box.hidden){beep(440,.5);navigator.vibrate?.(300)}
   box.textContent='⏸️ Game stopped for a few minutes. Please wait!';box.hidden=!on;
 }
-/* Chat box: open from joining until the first number is called */
+/* Chat box: open from joining until the first number is called, and again during a break */
 let chatSig='',chatOut=null;
 function showChat(list){
   const on=!!list;$('chat').hidden=!on;document.body.classList.toggle('chatting',on);
@@ -427,7 +423,7 @@ function sendChat(){
 }
 $('chatSend').onclick=sendChat;
 $('chatText').onkeydown=e=>{if(e.key==='Enter')sendChat()};
-$('chatHead').onclick=()=>{const small=$('chat').classList.toggle('small');$('chatHead').textContent='💬 Chat till the game starts '+(small?'▴':'▾')};
+$('chatHead').onclick=()=>{const small=$('chat').classList.toggle('small');$('chatHead').textContent='💬 Chat (before start and in breaks) '+(small?'▴':'▾')};
 /* Points for each prize: a strip that stays on screen, and a popup before the first number */
 let splitSig='',splitTimer;
 function showSplit(split,round,started){
@@ -620,6 +616,14 @@ function readyToStart(){
   if(splitSum()!==totalPoints()){say('⚠️ Total is '+totalPoints()+' but the split is '+splitSum()+'. Change it and tap "Set and show everyone".');return false}
   return true;
 }
+/* compact admin view from the first number until the game is over */
+function liveView(){
+  const live=!!room&&room.called.length>0&&!over(),b=document.body;
+  b.classList.toggle('live',live);if(!live)b.classList.remove('more');
+  $('more').hidden=!live;
+  $('more').textContent=b.classList.contains('more')?'▴ Hide points & options':'▾ Points & options';
+}
+$('more').onclick=()=>{document.body.classList.toggle('more');liveView()};
 function update(){
   syncHouse();
   store('housie-admin2',room);
@@ -628,6 +632,7 @@ function update(){
   pending();
   prizePicker();
   splitForm();
+  liveView();
   showSplit(splitShown(),room.round,room.called.length>0);
   $('autook').checked=!!room.autoApprove;
   if(document.activeElement!==$('point'))$('point').value=perTicket();/* don't overwrite while typing */$('point').disabled=running();
@@ -666,10 +671,10 @@ function update(){
 }
 const shout=(e,name)=>{fly(e,name);Object.keys(room.players).forEach(id=>conns[id]?.send({type:'emoji',e,name}))};
 const lastShout={},lastChat={};
-const chatLog=()=>room.called.length?null:room.chat||[];
+const chatLog=()=>room.called.length&&!room.pause?null:room.chat||[];
 function postChat(id,name,text){
   text=String(text).trim().slice(0,100);
-  if(!text||room.called.length||Date.now()-(lastChat[id]||0)<800)return;
+  if(!text||(room.called.length&&!room.pause)||Date.now()-(lastChat[id]||0)<800)return;
   lastChat[id]=Date.now();room.chat=[...(room.chat||[]),{n:name,t:text}].slice(-30);
   store('housie-admin2',room);showChat(room.chat);sendAll({type:'chat',list:room.chat});
 }
@@ -907,11 +912,6 @@ $('point').onchange=()=>{
   if(v>=1&&v<=10000)room.point=v;else say('Enter points from 1 to 10000.');
   $('point').value=perTicket();update();broadcast();
 };
-$('annSend').onclick=()=>{
-  const text=$('annText').value.trim();
-  if(!text)return say('Type a message first.');
-  sendAll({type:'announce',text});news(text);$('annText').value='';say('📢 Announcement sent.');
-};
 $('autook').onchange=()=>{
   room.autoApprove=$('autook').checked;
   while(room.autoApprove&&room.claims?.length)autoDecide(0);
@@ -928,7 +928,7 @@ $('close').onclick=()=>{
   if(!confirm('Close this game for good? Nobody can join with its link again, and scores are deleted.'))return;
   stop();Object.values(conns).forEach(c=>c.send({type:'closed'}));const old=hostPeer;old.markClosed(room.code);setTimeout(()=>old.destroy(),2000);
   try{localStorage.removeItem('housie-admin2')}catch(e){}
-  room=null;draft={};rowSig='';hideResult();showPause(false);showChat(null);showSplit(null);unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
+  room=null;draft={};rowSig='';liveView();hideResult();showPause(false);showChat(null);showSplit(null);unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
   say('🚪 Game closed. You can close this page now.');
 };
 $('share').onclick=()=>{
@@ -1046,7 +1046,6 @@ function connect(){
     hostConn.on('data',d=>{
       heard=Date.now();
       if(d.type==='closed')return gone();
-      if(d.type==='announce')return news(d.text);
       if(d.type==='rejected')return rejected(d);
       if(d.type==='denied')return deny(d.name,d.prize);
       if(d.type==='countdown')return countdown(Math.min(5,d.n|0),d.again);
