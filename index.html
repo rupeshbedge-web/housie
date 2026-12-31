@@ -99,6 +99,12 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 #reject .nums{font-size:1.8rem;background:#c92a2a;color:#fff;border-radius:10px;padding:6px;overflow-wrap:anywhere}
 #deny{position:fixed;left:16px;right:16px;top:8%;max-width:420px;margin:auto;background:#c92a2a;color:#fff;border-radius:16px;padding:18px;z-index:12;font-weight:800;font-size:1.3rem;box-shadow:0 8px 30px #0008}
 #count5{z-index:13}
+.avs{display:block;margin:6px 0}
+.avs button{font-size:1.4rem;width:40px;height:40px;padding:0;margin:2px;border-radius:50%}
+.avs button[aria-pressed=true]{background:var(--hit);border:3px solid var(--accent)}
+#tauntline{height:1.5em;line-height:1.5em;font-size:.85rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#taunts button{font-size:.75rem;padding:4px 8px;margin:2px}
+#taunts button:disabled{opacity:.45}
 #result{position:fixed;left:16px;right:16px;top:8%;max-width:420px;max-height:80vh;overflow:auto;margin:auto;background:var(--card);color:var(--ink);border:5px solid var(--hit);border-radius:20px;padding:16px;z-index:10;box-shadow:0 8px 30px #0008}
 #result h2{margin:0 0 8px;color:var(--accent)}
 #result p{margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;font-weight:700;overflow-wrap:anywhere}
@@ -119,7 +125,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <section id="home">
 <p id="login" hidden><input id="pass" type="password" placeholder="Admin password"><button id="create">Open admin room</button></p>
 <p id="choose" hidden><button id="resume">⏯️ Resume old game</button><button id="fresh">🆕 Create new game</button></p>
-<p id="joinbox"><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="join">Join</button></p>
+<p id="joinbox"><span class="avs" role="group" aria-label="Choose your avatar"></span><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="join">Join</button></p>
 </section>
 <button id="news" hidden aria-live="assertive"></button>
 <p id="msg" aria-live="polite"></p>
@@ -139,13 +145,15 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <p id="prizepick"></p>
 <p><label><input type="checkbox" id="autook"> ⚡ Auto approve claims</label></p>
 <div id="pending"></div>
-<p id="bossjoin"><input id="bossname" placeholder="Your name" maxlength="20" value="Boss"><select id="bosscount" aria-label="Your tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="bossplay">🙋 Main bhi khelunga</button></p>
+<p id="bossjoin"><span class="avs" role="group" aria-label="Choose your avatar"></span><input id="bossname" placeholder="Your name" maxlength="20" value="Boss"><select id="bosscount" aria-label="Your tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="bossplay">🙋 Main bhi khelunga</button></p>
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
+<div id="tauntline" aria-live="polite"></div>
 <div id="player" hidden><div id="claimbar"></div><div id="tickets"></div></div>
 <div id="winners"></div>
 <div id="emojis"></div>
+<div id="taunts"></div>
 <details id="scores" hidden><summary id="champ"></summary><div id="ranks" style="display:block"></div></details>
 </section>
 <div id="pop" role="alert" hidden></div>
@@ -158,6 +166,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+const ANIMALS=['🐵','🦁','🐯','🐼','🦊','🐸','🐘','🦄'];
 /* Messages go through a free public relay, so phones need no direct link */
 const BROKER='wss://broker.emqx.io:8084/mqtt',ROOT='marol-boys-housie/';
 function emitter(o){const h={};o.on=(e,f)=>{(h[e]=h[e]||[]).push(f)};o.emit=(e,x)=>(h[e]||[]).forEach(f=>f(x));return o}
@@ -300,7 +309,7 @@ function fanfare(){
 function sayWinners(list){
   if(!soundOn||!window.speechSynthesis)return;
   const lang=$('lang').value||'en-IN';
-  const text=list.map(([prize,name])=>({'en-IN':name+' won the '+prize+'!','hi-IN':prize+' के विजेता हैं '+name+'!','mr-IN':prize+' चे विजेते आहेत '+name+'!'})[lang]).join(' ');
+  const text=list.map(([prize,name])=>[prize,plain(name)]).map(([prize,name])=>({'en-IN':name+' won the '+prize+'!','hi-IN':prize+' के विजेता हैं '+name+'!','mr-IN':prize+' चे विजेते आहेत '+name+'!'})[lang]).join(' ');
   const u=new SpeechSynthesisUtterance(text),v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
   u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.9;
   speechSynthesis.cancel();speechSynthesis.speak(u);
@@ -360,6 +369,25 @@ function fly(e,name){
   const n=document.createElement('small');n.textContent=name;d.append(n);
   d.style.left=5+Math.random()*70+'%';document.body.append(d);setTimeout(()=>d.remove(),2500);
 }
+/* Quiet taunts: one small line that covers nothing, one every 10 seconds per player */
+const TAUNTS=['Bas ek number! 😏','Aaj mera din hai! 😎','Jaldi karo bhai! ⏰','Party pakki! 🍕','Kya kismat hai! 😭'];
+let tauntsOn=load('housie-taunts')!==false,tauntTimer,tauntWait=0;
+function showTaunt(i,name){
+  if(!tauntsOn||!TAUNTS[i])return;
+  $('tauntline').textContent='💬 '+name+': '+TAUNTS[i];
+  clearTimeout(tauntTimer);tauntTimer=setTimeout(()=>$('tauntline').textContent='',2000);
+}
+function tauntBar(send){
+  const box=$('taunts');if(box.childElementCount)return;
+  const lines=TAUNTS.map((text,i)=>button(text,()=>{
+    if(Date.now()<tauntWait)return;
+    tauntWait=Date.now()+10000;lines.forEach(b=>b.disabled=true);setTimeout(()=>lines.forEach(b=>b.disabled=false),10000);
+    send(i);
+  }));
+  const toggle=button('',()=>{tauntsOn=!tauntsOn;store('housie-taunts',tauntsOn);apply()});
+  const apply=()=>{lines.forEach(b=>b.hidden=!tauntsOn);$('tauntline').hidden=!tauntsOn;$('tauntline').textContent='';toggle.textContent=tauntsOn?'🔕 Taunts off':'💬 Taunts on'};
+  box.append(...lines,toggle);apply();
+}
 function extras(scores,hot,claims){
   if(lastClaims!==null&&claims>lastClaims)drum();
   lastClaims=claims;
@@ -416,6 +444,17 @@ function show(called,winners,round,waiting,prizes=PRIZES){
   $('winners').textContent=Object.entries(winners).map(([p,n])=>p+': '+n).join(' · ');
 }
 function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
+/* Animal avatar, remembered on this phone */
+let avatar=load('housie-avatar');
+if(!ANIMALS.includes(avatar))avatar=ANIMALS[Math.random()*ANIMALS.length|0];
+function drawAvatars(){
+  document.querySelectorAll('.avs').forEach(box=>{box.textContent='';ANIMALS.forEach(a=>{
+    const b=button(a,()=>{avatar=a;store('housie-avatar',a);drawAvatars()});b.type='button';b.setAttribute('aria-pressed',a===avatar);box.append(b);
+  })});
+}
+drawAvatars();
+/* the voice should say the name, not the animal */
+const plain=name=>ANIMALS.reduce((t,a)=>t.replace(a+' ',''),name);
 
 /* Admin */
 /* Prizes the admin picked for this game; all of them unless changed */
@@ -475,13 +514,14 @@ function update(){
   if(document.activeElement!==$('point'))$('point').value=perTicket();/* don't overwrite while typing */$('point').disabled=running();
   showPot(totalPoints(),perTicket());
   const boss=room.players.boss;
-  $('pending').after($('player'));
+  $('pending').after($('tauntline'),$('player'));
   document.body.classList.toggle('bossplays',!!boss?.ok);
   $('bossjoin').hidden=!!boss;$('player').hidden=!boss?.ok;
   if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(room.winners[prize])return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code,n=>pickTickets(boss,n));
   who(names());
   extras(scoreList(),isHot(),(room.claims||[]).length);
   emojiBar(e=>shout(e,'👑 Boss'));
+  tauntBar(i=>taunt('boss',i,'👑 Boss'));
   const list=$('players');list.innerHTML='';
   const all=Object.entries(room.players),waiting=all.filter(([,p])=>!p.ok),joined=all.filter(([,p])=>p.ok);
   const card=([id,p])=>{
@@ -502,7 +542,11 @@ function update(){
   if(joined.length){head('✅ Joined ('+joined.length+') · 🎟️ '+plural(joined.reduce((n,[,p])=>n+p.tickets.length,0)));joined.forEach(card)}
 }
 const shout=(e,name)=>{fly(e,name);Object.keys(room.players).forEach(id=>conns[id]?.send({type:'emoji',e,name}))};
-const lastShout={};
+const lastShout={},lastTaunt={};
+function taunt(id,i,name){
+  if(!TAUNTS[i]||Date.now()-(lastTaunt[id]||0)<9500)return;
+  lastTaunt[id]=Date.now();showTaunt(i,name);sendAll({type:'taunt',i,name});
+}
 /* Is a joined player really playing? Their phone reports every 6 seconds */
 function activity(p){
   if(p===room.players.boss)return '👑 You';
@@ -537,12 +581,14 @@ function hostRoom(){
     let p=room.players[d.id];
     if(d.type==='join'){
       if(!p)p=room.players[d.id]={name:String(d.name).slice(0,20),ok:false};
-      if(!p.ok)p.want=howMany(d.tickets);
+      if(!p.ok){p.want=howMany(d.tickets);if(ANIMALS.includes(d.av))p.name=d.av+' '+plain(p.name)}
       p.seen=Date.now();p.away=!!d.away;p.marks=Array.isArray(d.marks)?d.marks:[];
       conns[d.id]=c;
       update();c.send(stateFor(p));
     }else if(d.type==='tickets'&&p&&p.ok){
       pickTickets(p,d.n);
+    }else if(d.type==='taunt'&&p&&p.ok){
+      taunt(d.id,d.i,p.name);
     }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
       if(Date.now()-(lastShout[d.id]||0)>2000){lastShout[d.id]=Date.now();shout(d.e,p.name)}
     }else if(d.type==='claim'&&p&&p.ok&&active().includes(d.prize)&&!room.winners[d.prize]){
@@ -723,7 +769,7 @@ $('autook').onchange=()=>{
 };
 $('bossplay').onclick=()=>{
   if(running())return say('A game is running. Join before the next round starts.');
-  const p=room.players.boss={name:$('bossname').value.trim().slice(0,20)||'Boss',ok:true,want:howMany($('bosscount').value)};
+  const p=room.players.boss={name:avatar+' '+($('bossname').value.trim().slice(0,20)||'Boss'),ok:true,want:howMany($('bosscount').value)};
   deal(p);update();broadcast();say('You are in. Your tickets are below.');
 };
 /* Stop asking "leave the game?" once the game is over */
@@ -745,6 +791,7 @@ function render(s){
   showPot(s.total,s.point);
   extras(s.scores||[],s.hot,s.nclaims||0);
   emojiBar(e=>hostConn.send({type:'emoji',id:me.id,e}));
+  tauntBar(i=>hostConn.send({type:'taunt',id:me.id,i}));
   document.body.classList.add('playing');
   who(s.who);
   if(s.watch){
@@ -810,8 +857,8 @@ function join(){
   const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
   if(!name||!code)return say('Enter your name and the room code.');
   const old=load('housie-me');
-  me={id:old&&old.code===code?old.id:rand()+rand(),name,code,tickets:Number($('count').value)};
-  store('housie-me',me);welcome(name);say('Connecting…');connect();
+  me={id:old&&old.code===code?old.id:rand()+rand(),name,code,av:avatar,tickets:Number($('count').value)};
+  store('housie-me',me);welcome(avatar+' '+name);say('Connecting…');connect();
 }
 let peer,retryTimer,asking;
 function connect(){
@@ -836,7 +883,7 @@ function connect(){
     let heard=Date.now();
     hostConn=p.connect('housie-room-'+me.code,{reliable:true});
     hostConn.on('open',()=>{clearTimeout(retryTimer);say('Checking the room…');heard=Date.now();
-      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name,tickets:me.tickets,marks:mySheets,away:document.hidden});
+      const ask=()=>hostConn.send({type:'join',id:me.id,name:me.name,av:me.av,tickets:me.tickets,marks:mySheets,away:document.hidden});
       ask();clearInterval(asking);asking=setInterval(()=>{
         if(p!==peer||p.destroyed)return;
         /* no answer from the admin: the page was closed, or the room never existed */
@@ -854,6 +901,7 @@ function connect(){
       if(d.type==='state'){if(!d.watch&&Date.now()>holdMsg)say(d.pick?'Choose your tickets for the new round.':'You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='lobby'){document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='emoji')fly(d.e,d.name);
+      else if(d.type==='taunt')showTaunt(d.i,d.name);
       else if(d.type==='late')holdMsg=Date.now()+6000,say(tooLate(d.prize));
       else if(d.type==='locked')holdMsg=Date.now()+6000,say(LOCKED);
       else if(d.type==='bogus')holdMsg=Date.now()+6000,say('Claim not approved. Check your numbers.');
