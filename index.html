@@ -99,12 +99,19 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 #reject .nums{font-size:1.8rem;background:#c92a2a;color:#fff;border-radius:10px;padding:6px;overflow-wrap:anywhere}
 #deny{position:fixed;left:16px;right:16px;top:8%;max-width:420px;margin:auto;background:#c92a2a;color:#fff;border-radius:16px;padding:18px;z-index:12;font-weight:800;font-size:1.3rem;box-shadow:0 8px 30px #0008}
 #count5{z-index:13}
+#chat{position:fixed;left:8px;right:8px;bottom:8px;max-width:600px;margin:auto;z-index:11;background:var(--card);border:3px solid var(--accent);border-radius:14px;padding:6px;box-shadow:0 4px 20px #0006}
+#chatHead{width:100%;margin:0;padding:2px;border:0;font-weight:800}
+#chatList{height:96px;overflow-y:auto;text-align:left;padding:2px 6px;font-size:.95rem;overflow-wrap:anywhere}
+#chat .row{display:flex;gap:4px;align-items:center}
+#chat input{flex:1;min-width:0;margin:0;padding:8px}
+#chat .row button{margin:0;padding:8px 14px;background:var(--accent);color:var(--bg);font-weight:700}
+#chat.small #chatList,#chat.small .row{display:none}
+body.chatting{padding-bottom:200px}
+.chatting #result{top:2%;max-height:64vh}
+#pause{background:var(--hit);color:#2b2140;border:3px solid var(--accent);border-radius:14px;padding:10px;margin:8px 0;font-weight:800;font-size:1.15rem;overflow-wrap:anywhere}
 .avs{display:block;margin:6px 0}
 .avs button{font-size:1.4rem;width:40px;height:40px;padding:0;margin:2px;border-radius:50%}
 .avs button[aria-pressed=true]{background:var(--hit);border:3px solid var(--accent)}
-#tauntline{height:1.5em;line-height:1.5em;font-size:.85rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#taunts button{font-size:.75rem;padding:4px 8px;margin:2px}
-#taunts button:disabled{opacity:.45}
 #result{position:fixed;left:16px;right:16px;top:8%;max-width:420px;max-height:80vh;overflow:auto;margin:auto;background:var(--card);color:var(--ink);border:5px solid var(--hit);border-radius:20px;padding:16px;z-index:10;box-shadow:0 8px 30px #0008}
 #result h2{margin:0 0 8px;color:var(--accent)}
 #result p{margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;font-weight:700;overflow-wrap:anywhere}
@@ -130,6 +137,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <p id="joinbox"><span class="avs" role="group" aria-label="Choose your avatar"></span><input id="name" placeholder="Your name" maxlength="20"><input id="code" placeholder="Room code" maxlength="6"><select id="count" aria-label="How many tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="join">Join</button></p>
 </section>
 <button id="news" hidden aria-live="assertive"></button>
+<div id="pause" role="alert" hidden></div>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
 <p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label> <button id="sound" style="padding:3px 8px"></button></p>
@@ -151,13 +159,12 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <div id="players"></div>
 <div class="g b" id="board"></div>
 </div>
-<div id="tauntline" aria-live="polite"></div>
 <div id="player" hidden><div id="claimbar"></div><div id="tickets"></div></div>
 <div id="winners"></div>
 <div id="emojis"></div>
-<div id="taunts"></div>
 <details id="scores" hidden><summary id="champ"></summary><div id="ranks" style="display:block"></div></details>
 </section>
+<div id="chat" hidden><button id="chatHead">💬 Chat till the game starts ▾</button><div id="chatList" aria-live="polite"></div><div class="row"><input id="chatText" placeholder="Type a message" maxlength="100" aria-label="Chat message"><button id="chatSend">Send</button></div></div>
 <div id="pop" role="alert" hidden></div>
 <div id="result" role="alertdialog" aria-label="Game winners" hidden></div>
 <div id="welcome" role="status" hidden></div>
@@ -372,25 +379,30 @@ function fly(e,name){
   const n=document.createElement('small');n.textContent=name;d.append(n);
   d.style.left=5+Math.random()*70+'%';document.body.append(d);setTimeout(()=>d.remove(),2500);
 }
-/* Quiet taunts: one small line that covers nothing, one every 10 seconds per player */
-const TAUNTS=['Bas ek number! 😏','Aaj mera din hai! 😎','Jaldi karo bhai! ⏰','Party pakki! 🍕','Kya kismat hai! 😭'];
-let tauntsOn=load('housie-taunts')!==false,tauntTimer,tauntWait=0;
-function showTaunt(i,name){
-  if(!tauntsOn||!TAUNTS[i])return;
-  $('tauntline').textContent='💬 '+name+': '+TAUNTS[i];
-  clearTimeout(tauntTimer);tauntTimer=setTimeout(()=>$('tauntline').textContent='',2000);
+/* Break notice: stays on every screen until the admin starts again */
+function showPause(on){
+  const box=$('pause');
+  if(on&&box.hidden){beep(440,.5);navigator.vibrate?.(300)}
+  box.textContent='⏸️ Game stopped for a few minutes. Please wait!';box.hidden=!on;
 }
-function tauntBar(send){
-  const box=$('taunts');if(box.childElementCount)return;
-  const lines=TAUNTS.map((text,i)=>button(text,()=>{
-    if(Date.now()<tauntWait)return;
-    tauntWait=Date.now()+10000;lines.forEach(b=>b.disabled=true);setTimeout(()=>lines.forEach(b=>b.disabled=false),10000);
-    send(i);
-  }));
-  const toggle=button('',()=>{tauntsOn=!tauntsOn;store('housie-taunts',tauntsOn);apply()});
-  const apply=()=>{lines.forEach(b=>b.hidden=!tauntsOn);$('tauntline').hidden=!tauntsOn;$('tauntline').textContent='';toggle.textContent=tauntsOn?'🔕 Taunts off':'💬 Taunts on'};
-  box.append(...lines,toggle);apply();
+/* Chat box: open from joining until the first number is called */
+let chatSig='',chatOut=null;
+function showChat(list){
+  const on=!!list;$('chat').hidden=!on;document.body.classList.toggle('chatting',on);
+  if(!on){chatSig='';$('chatList').textContent='';return}
+  const sig=JSON.stringify(list);if(sig===chatSig)return;chatSig=sig;
+  const box=$('chatList');box.textContent='';
+  if(!list.length)box.textContent='Say hello to your friends 👋';
+  list.forEach(m=>{const row=document.createElement('div'),who=document.createElement('b');who.textContent=m.n+': ';row.append(who,document.createTextNode(m.t));box.append(row)});
+  box.scrollTop=box.scrollHeight;
 }
+function sendChat(){
+  const text=$('chatText').value.trim();
+  if(text&&chatOut){chatOut(text);$('chatText').value=''}
+}
+$('chatSend').onclick=sendChat;
+$('chatText').onkeydown=e=>{if(e.key==='Enter')sendChat()};
+$('chatHead').onclick=()=>{const small=$('chat').classList.toggle('small');$('chatHead').textContent='💬 Chat till the game starts '+(small?'▴':'▾')};
 function extras(scores,hot,claims){
   if(lastClaims!==null&&claims>lastClaims)drum();
   lastClaims=claims;
@@ -497,7 +509,7 @@ function prizePicker(){
   });
 }
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,prizes:active(),winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,pick:!!p.pick,next:p.next||0,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names(),pause:!!room.pause,chat:chatLog()}:({type:'state',chat:chatLog(),pause:!!room.pause,watch:!p.ok,who:names(),called:room.called,prizes:active(),winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,pick:!!p.pick,next:p.next||0,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
 const MAX_TICKETS=2;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
@@ -534,15 +546,18 @@ function update(){
   if(document.activeElement!==$('point'))$('point').value=perTicket();/* don't overwrite while typing */$('point').disabled=running();
   showPot(totalPoints(),perTicket());
   const boss=room.players.boss;
-  $('pending').after($('tauntline'),$('player'));
+  $('pending').after($('player'));
   document.body.classList.toggle('bossplays',!!boss?.ok);
   $('bossjoin').hidden=!!boss;$('player').hidden=!boss?.ok;
   if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(room.winners[prize])return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code,n=>pickTickets(boss,n));
   results({admin:true,called:room.called,winners:room.winners,round:room.round,prizes:active(),seat:!!boss?.ok,pick:boss?.pick,next:boss?.next,want:boss?.want,sendPick:n=>pickTickets(boss,n)});
+  showPause(!!room.pause);
+  chatOut=t=>postChat('boss',room.players.boss?.name||'👑 Boss',t);showChat(chatLog());
+  if(room.pause)$('call').textContent='▶️ Break khatam';
+  else if($('call').textContent==='▶️ Break khatam')$('call').textContent='▶️ Auto (5 sec)';
   who(names());
   extras(scoreList(),isHot(),(room.claims||[]).length);
   emojiBar(e=>shout(e,'👑 Boss'));
-  tauntBar(i=>taunt('boss',i,'👑 Boss'));
   const list=$('players');list.innerHTML='';
   const all=Object.entries(room.players),waiting=all.filter(([,p])=>!p.ok),joined=all.filter(([,p])=>p.ok);
   const card=([id,p])=>{
@@ -563,10 +578,13 @@ function update(){
   if(joined.length){head('✅ Joined ('+joined.length+') · 🎟️ '+plural(joined.reduce((n,[,p])=>n+p.tickets.length,0)));joined.forEach(card)}
 }
 const shout=(e,name)=>{fly(e,name);Object.keys(room.players).forEach(id=>conns[id]?.send({type:'emoji',e,name}))};
-const lastShout={},lastTaunt={};
-function taunt(id,i,name){
-  if(!TAUNTS[i]||Date.now()-(lastTaunt[id]||0)<9500)return;
-  lastTaunt[id]=Date.now();showTaunt(i,name);sendAll({type:'taunt',i,name});
+const lastShout={},lastChat={};
+const chatLog=()=>room.called.length?null:room.chat||[];
+function postChat(id,name,text){
+  text=String(text).trim().slice(0,100);
+  if(!text||room.called.length||Date.now()-(lastChat[id]||0)<800)return;
+  lastChat[id]=Date.now();room.chat=[...(room.chat||[]),{n:name,t:text}].slice(-30);
+  store('housie-admin2',room);showChat(room.chat);sendAll({type:'chat',list:room.chat});
 }
 /* Is a joined player really playing? Their phone reports every 6 seconds */
 function activity(p){
@@ -608,8 +626,8 @@ function hostRoom(){
       update();c.send(stateFor(p));
     }else if(d.type==='tickets'&&p&&p.ok){
       pickTickets(p,d.n);
-    }else if(d.type==='taunt'&&p&&p.ok){
-      taunt(d.id,d.i,p.name);
+    }else if(d.type==='chat'&&p){
+      postChat(d.id,p.name,d.text);
     }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
       if(Date.now()-(lastShout[d.id]||0)>2000){lastShout[d.id]=Date.now();shout(d.e,p.name)}
     }else if(d.type==='claim'&&p&&p.ok&&active().includes(d.prize)&&!room.winners[d.prize]){
@@ -740,6 +758,7 @@ function callOne(){
   if(!left.length||over())return stop();
   /* anyone who has not picked by the first number gets the same count as last round */
   if(!room.called.length)Object.values(room.players).forEach(p=>{if(p.pick){p.pick=false;deal(p)}});
+  if(!room.called.length)room.chat=[];
   room.called.push(left[Math.random()*left.length|0]);
   const near=oneAway();
   room.hot=near.some(k=>!(room.seenHot||[]).includes(k))?room.called.length:0;room.seenHot=near;
@@ -755,21 +774,33 @@ function begin(then,again){
 }
 function stop(){if(counting){counting=false;countdown(0);sendAll({type:'countdown',n:0})}clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (5 sec)'}
 $('call').onclick=()=>{
-  if(auto)return stop();
+  if(room.pause)return endBreak();
+  /* Thoda ruko: stop calling and tell everyone */
+  if(auto){stop();room.pause=true;update();broadcast();return}
   if(over())return say('Game over. Start a new round.');
   const run=()=>{callOne();auto=setInterval(callOne,5000);$('call').textContent='⏸️ Thoda ruko'};
   if(room.called.length)return run();
   $('call').textContent='⏸️ Thoda ruko';begin(run);
 };
 $('next').onclick=()=>{
+  if(room.pause){room.pause=null;update();broadcast()}
   if(over())return say('Game over. Start a new round.');
   if(counting)return;
   stop();
   if(room.called.length)callOne();else begin(callOne);
 };
+/* go: start auto calling again, with the usual 5 second countdown */
+function endBreak(){
+  room.pause=null;update();broadcast();
+  if(!over()){
+    $('call').textContent='⏸️ Thoda ruko';
+    begin(()=>{callOne();if(!over())runCalls()},room.called.length>0);
+  }
+  say('▶️ Break is over.');
+}
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
-  stop();room.called=[];room.winners={};room.claims=[];room.banned={};$('reject').hidden=true;room.hot=0;room.seenHot=[];room.round++;
+  stop();room.pause=null;room.chat=[];room.called=[];room.winners={};room.claims=[];room.banned={};$('reject').hidden=true;room.hot=0;room.seenHot=[];room.round++;
   Object.values(room.players).forEach(p=>{
     if(!p.ok)return;
     p.marks=[];p.pick=!p.next;
@@ -803,7 +834,7 @@ $('close').onclick=()=>{
   if(!confirm('Close this game for good? Nobody can join with its link again, and scores are deleted.'))return;
   stop();Object.values(conns).forEach(c=>c.send({type:'closed'}));const old=hostPeer;old.markClosed(room.code);setTimeout(()=>old.destroy(),2000);
   try{localStorage.removeItem('housie-admin2')}catch(e){}
-  room=null;hideResult();unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
+  room=null;hideResult();showPause(false);showChat(null);unguard();$('game').hidden=true;$('admin').hidden=true;document.body.classList.remove('bossplays');
   say('🚪 Game closed. You can close this page now.');
 };
 $('share').onclick=()=>{
@@ -813,10 +844,11 @@ $('share').onclick=()=>{
 
 /* Player */
 function render(s){
+  chatOut=text=>hostConn.send({type:'chat',id:me.id,text});showChat(s.chat);
+  showPause(s.pause);
   showPot(s.total,s.point);
   extras(s.scores||[],s.hot,s.nclaims||0);
   emojiBar(e=>hostConn.send({type:'emoji',id:me.id,e}));
-  tauntBar(i=>hostConn.send({type:'taunt',id:me.id,i}));
   document.body.classList.add('playing');
   who(s.who);
   if(s.watch){
@@ -900,7 +932,7 @@ function connect(){
     p.watchClosed(me.code);
     const gone=()=>{
       if(p!==peer)return;
-      peer=null;p.destroy();clearInterval(asking);clearTimeout(retryTimer);unguard();
+      peer=null;p.destroy();clearInterval(asking);clearTimeout(retryTimer);unguard();showPause(false);showChat(null);
       document.body.classList.remove('playing');$('pop').hidden=true;hideResult();$('game').hidden=true;$('home').hidden=false;
       say('🚪 This game is closed. Ask the admin for a new link.');
     };
@@ -924,14 +956,14 @@ function connect(){
       if(d.type==='denied')return deny(d.name,d.prize);
       if(d.type==='countdown')return countdown(Math.min(5,d.n|0),d.again);
       if(d.type==='state'){if(!d.watch&&Date.now()>holdMsg)say(d.pick?'Choose your tickets for the new round.':'You are in. Tap numbers as they are called.');render(d)}
-      else if(d.type==='lobby'){hideResult();document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
+      else if(d.type==='lobby'){chatOut=text=>hostConn.send({type:'chat',id:me.id,text});showChat(d.chat);hideResult();showPause(d.pause);document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='emoji')fly(d.e,d.name);
-      else if(d.type==='taunt')showTaunt(d.i,d.name);
+      else if(d.type==='chat')showChat(d.list);
       else if(d.type==='late')holdMsg=Date.now()+6000,say(tooLate(d.prize));
       else if(d.type==='locked')holdMsg=Date.now()+6000,say(LOCKED);
       else if(d.type==='bogus')holdMsg=Date.now()+6000,say('Claim not approved. Check your numbers.');
       else if(d.type==='wait')say('Claim sent. Waiting for the admin to approve…');
-      else if(d.type==='removed'){peer=null;p.destroy();hideResult();document.body.classList.remove('playing');$('game').hidden=true;say('The admin removed you.')}
+      else if(d.type==='removed'){peer=null;p.destroy();hideResult();showPause(false);showChat(null);document.body.classList.remove('playing');$('game').hidden=true;say('The admin removed you.')}
     });
     hostConn.on('close',retry);
   });
