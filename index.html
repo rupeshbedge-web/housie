@@ -44,15 +44,20 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 .claim .g>.miss{border:3px dashed #f08c00}
 .verdict{font-weight:800;font-size:1.15rem;border-radius:8px;padding:8px;color:#fff;background:#c92a2a}
 .verdict.yes{background:#2b8a3e}
-#pop{top:14%;overflow:hidden;text-align:center;cursor:pointer;border:4px solid var(--hit);animation:zoom .7s ease-out}
-#pop>div:not(.bit){position:relative;z-index:1}
-#pop .cup{font-size:4rem;animation:dance .5s ease-in-out infinite alternate}
-#pop .hero{font-size:2.3rem;font-weight:900;background:var(--hit);color:#2b2140;border-radius:12px;margin:8px 0;padding:4px;overflow-wrap:anywhere;animation:pulse .6s ease-in-out infinite alternate}
-#pop .line{font-size:1.25rem;margin-top:10px}
-#pop .bit{position:absolute;top:-30px;pointer-events:none;animation:fall 2s linear infinite}
-@keyframes dance{from{transform:rotate(-15deg)}to{transform:rotate(15deg) scale(1.15)}}
-@keyframes pulse{to{transform:scale(1.07)}}
-@keyframes fall{to{transform:translateY(420px) rotate(360deg)}}
+#pop{top:9%;overflow:hidden;text-align:center;cursor:pointer;color:#fff;background:linear-gradient(160deg,#4a1466,#b0184f);border:5px solid #ffd43b;border-radius:26px;padding:18px 16px 26px;box-shadow:0 0 0 100vmax #0008,0 0 36px #ffd43bcc;animation:zoom .7s ease-out}
+#pop::before{content:"";position:absolute;left:50%;top:40%;width:900px;height:900px;margin:-450px;background:repeating-conic-gradient(#ffffff1c 0 10deg,transparent 10deg 24deg);animation:rays 14s linear infinite;pointer-events:none}
+#pop>div:not(.bit):not(.timer){position:relative;z-index:1}
+#pop .ribbon{display:inline-block;background:linear-gradient(#ffe57a,#ffb800);color:#3b1150;font-size:1.3rem;font-weight:900;letter-spacing:3px;border-radius:30px;padding:6px 24px}
+#pop .face{width:96px;height:96px;line-height:96px;margin:12px auto 4px;border-radius:50%;background:#fff;border:5px solid #ffd43b;font-size:3.4rem;animation:pulse .6s ease-in-out infinite alternate}
+#pop .hero{font-size:2.4rem;font-weight:900;text-shadow:0 3px 0 #0006;overflow-wrap:anywhere}
+#pop .prize{display:inline-block;background:#fff;color:#b0184f;border-radius:14px;padding:4px 16px;margin:4px 0;font-size:1.25rem;font-weight:900}
+#pop .line{font-size:1.1rem;margin-top:10px;color:#ffe9a8}
+#pop .timer{position:absolute;left:0;bottom:0;height:8px;width:100%;background:#ffd43b;transform-origin:left;animation:drain 6s linear forwards}
+#pop .bit{position:absolute;top:-20px;width:9px;height:14px;border-radius:2px;pointer-events:none;animation:fall 2s linear infinite}
+@keyframes rays{to{transform:rotate(360deg)}}
+@keyframes drain{to{transform:scaleX(0)}}
+@keyframes pulse{to{transform:scale(1.08)}}
+@keyframes fall{to{transform:translateY(520px) rotate(540deg)}}
 @media(prefers-reduced-motion:reduce){#pop,#pop *{animation:none}#pop .bit{display:none}}
 #tickets .paper{margin:8px 0 2px}
 #tickets .paper .g>button{min-height:42px}
@@ -240,13 +245,17 @@ function celebrate(fresh){
   /* a second win while the first is still up joins it */
   const list=onScreen=pop.hidden?fresh:[...onScreen.filter(([p])=>!fresh.some(([q])=>q===p)),...fresh];pop.textContent='';
   const add=(cls,text)=>{const d=document.createElement('div');d.className=cls;d.textContent=text;pop.append(d);return d};
-  add('cup','🏆');
-  [...new Set(list.map(x=>x[1]))].forEach(name=>{add('hero',name);add('prize','जीत गया '+list.filter(x=>x[1]===name).map(x=>x[0]).join(' + ')+'! 🎉')});
+  add('ribbon','WINNER');
+  [...new Set(list.map(x=>x[1]))].forEach(name=>{
+    add('face',ANIMALS.find(a=>name.startsWith(a+' '))||'🏆');add('hero',plain(name));
+    add('prize','🏅 '+list.filter(x=>x[1]===name).map(x=>x[0]).join(' + '));
+  });
   let i;do{i=Math.random()*WIN_DIALOGS.length|0}while(i===lastWin);lastWin=i;
   add('line',WIN_DIALOGS[i]);
-  for(let k=0;k<18;k++){const c=add('bit',['🎊','🎉','⭐','💰','🥳'][k%5]);c.style.left=Math.random()*92+'%';c.style.animationDelay=Math.random()*2+'s'}
+  for(let k=0;k<36;k++){const c=add('bit','');c.style.background=['#ffd43b','#4dd4ac','#74c0fc','#ff8fab','#fff'][k%5];c.style.left=Math.random()*96+'%';c.style.animationDelay=Math.random()*2+'s'}
+  add('timer','');
   pop.hidden=false;pop.onclick=()=>pop.hidden=true;
-  navigator.vibrate?.([200,100,200]);fanfare();claps();sayWinners(list);clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,3000);
+  navigator.vibrate?.([200,100,200]);fanfare();claps();setTimeout(()=>sayWinners(list),1500);clearTimeout(popTimer);popTimer=setTimeout(()=>pop.hidden=true,6000);
 }
 function announce(winners,round,waiting){
   if(waiting&&round===seenRound)return; /* wait until every claim is decided */
@@ -305,14 +314,18 @@ function burst(at,len,freq,vol){
   src.connect(f).connect(g).connect(audio.destination);src.start(audio.currentTime+at);
 }
 function drum(){if(soundOn&&audio){for(let i=0;i<24;i++)burst(i*.05,.08,180,.5+i/24);burst(1.25,.5,120,2)}}
-function claps(){if(soundOn&&audio)for(let i=0;i<60;i++)burst(Math.random()*2,.05,1500+Math.random()*1500,.6)}
+function claps(){if(soundOn&&audio)for(let i=0;i<90;i++)burst(.6+Math.random()*2.2,.05,1200+Math.random()*1600,.35)}
 function fanfare(){
   if(!soundOn||!audio)return;
-  [523,659,784,1047,784,1047].forEach((f,i)=>{
-    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.14;
-    o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.01,t+(i===5?.6:.14));
-    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+(i===5?.6:.14));
+  /* one soft bell note: a tone plus a quieter octave above, fading out */
+  const bell=(f,at,len,vol)=>[[f,vol,'triangle'],[f*2,vol*.3,'sine']].forEach(([hz,v,type])=>{
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;
+    o.type=type;o.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+len);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len);
   });
+  [523,659,784].forEach((f,i)=>bell(f,i*.13,.4,.28));
+  [523,659,784,1047].forEach(f=>bell(f,.42,1.4,.15)); /* final chord */
+  [1568,2093,2637].forEach((f,i)=>bell(f,.75+i*.1,.5,.08)); /* sparkle */
 }
 /* Says who won. Uses the chosen voice language, or English when Awaaz is Off; Sound off mutes it */
 function sayWinners(list){
@@ -440,7 +453,7 @@ function results(d){
   if(done){
     if(card.round!==d.round){
       hideResult();card.round=d.round;
-      card.timer=setTimeout(()=>{card.ready=true;$('pop').hidden=true;drawCard()},4000);
+      card.timer=setTimeout(()=>{card.ready=true;$('pop').hidden=true;drawCard()},6000);
     }
     card.winners=d.winners;
   }else if(!card.winners||d.admin||d.called.length||d.round<=card.round)return hideResult();
