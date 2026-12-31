@@ -104,7 +104,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 40</small>
+<small>Version 29</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -127,6 +127,7 @@ h1{color:var(--accent);margin:6px 0;font-size:1.6rem;font-weight:900}
 <div class="boss">👑😎🎤<b>Boss of Marol: aap hi number ke malik ho!</b></div>
 <button id="share">📲 Dosto ko bulao (copy link)</button><button id="call">▶️ Auto (5 sec)</button><button id="next">👆 Manual: agla number</button><button id="new">🔄 Naya round</button><button id="close">🚪 Close game</button>
 <p><label>💰 Points per ticket <input id="point" type="number" inputmode="numeric" min="1" max="10000" step="1" style="width:6em"></label></p>
+<p id="prizepick"></p>
 <p><label><input type="checkbox" id="autook"> ⚡ Auto approve claims</label></p>
 <div id="pending"></div>
 <p id="bossjoin"><input id="bossname" placeholder="Your name" maxlength="20" value="Boss"><select id="bosscount" aria-label="Your tickets"><option value="1">🎟️ 1 ticket</option><option value="2">🎟️ 2 tickets</option></select><button id="bossplay">🙋 Main bhi khelunga</button></p>
@@ -370,7 +371,7 @@ const scoreList=()=>Object.values(room.scores||{}).sort((a,b)=>b.pts-a.pts).map(
 /* Ticket and prize pairs that need exactly one more number. Top 5 is left out: it happens too often */
 function oneAway(){
   const out=[];
-  Object.entries(room.players).forEach(([id,p])=>p.ok&&p.tickets.forEach(tk=>PRIZES.slice(1).forEach(prize=>{
+  Object.entries(room.players).forEach(([id,p])=>p.ok&&p.tickets.forEach(tk=>active().filter(z=>z!=='Top 5').forEach(prize=>{
     if(!room.winners[prize]&&needed(tk.ticket,prize).filter(n=>!room.called.includes(n)).length===1)out.push(id+'|'+tk.no+'|'+prize);
   })));
   return out;
@@ -389,9 +390,28 @@ function show(called,winners,round,waiting){
 function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
 
 /* Admin */
-const running=()=>room.called.length>0&&!room.winners['Full House'];
+/* Prizes the admin picked for this game; all of them unless changed */
+const active=()=>PRIZES.filter(z=>!room.prizes||room.prizes.includes(z));
+/* Over when Full House is won, or every picked prize is won */
+const over=()=>!!room.winners['Full House']||active().every(z=>room.winners[z]);
+const running=()=>room.called.length>0&&!over();
+function prizePicker(){
+  const box=$('prizepick');box.textContent='🏆 Prizes in this game'+(room.called.length?' (change after Naya round)':'')+': ';
+  PRIZES.forEach(prize=>{
+    const label=document.createElement('label'),c=document.createElement('input');
+    label.style.cssText='display:inline-block;white-space:nowrap';
+    c.type='checkbox';c.checked=active().includes(prize);c.disabled=room.called.length>0;
+    c.onchange=()=>{
+      const next=PRIZES.filter(z=>z===prize?c.checked:active().includes(z));
+      if(!next.length){say('Keep at least one prize.');c.checked=true;return}
+      room.prizes=next;room.claims=(room.claims||[]).filter(x=>next.includes(x.prize));
+      update();broadcast();
+    };
+    label.append(c,prize);box.append(label);
+  });
+}
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names()}:({type:'state',watch:!p.ok,who:names(),called:room.called,prizes:active(),winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,pick:!!p.pick,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
 const MAX_TICKETS=2;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
@@ -411,12 +431,18 @@ function showPot(total,point){
   $('pot').hidden=!point;
   $('pot').textContent='💰 Game total: '+total+' points ('+point+' per ticket)';
 }
+/* After Naya round each player picks 1 or 2 tickets again, until the first number is called */
+function pickTickets(p,n){
+  if(!p.pick||room.called.length)return;
+  p.want=howMany(n);p.pick=false;p.marks=[];deal(p);update();broadcast();
+}
 function update(){
   syncHouse();
   store('housie-admin2',room);
   show(room.called,room.winners,room.round,(room.claims||[]).length);
   $('board').innerHTML=Array.from({length:90},(_,i)=>'<div class="'+(room.called.includes(i+1)?'on':'')+'">'+(i+1)+'</div>').join('');
   pending();
+  prizePicker();
   $('autook').checked=!!room.autoApprove;
   if(document.activeElement!==$('point'))$('point').value=perTicket();/* don't overwrite while typing */$('point').disabled=running();
   showPot(totalPoints(),perTicket());
@@ -424,7 +450,7 @@ function update(){
   $('pending').after($('player'));
   document.body.classList.toggle('bossplays',!!boss?.ok);
   $('bossjoin').hidden=!!boss;$('player').hidden=!boss?.ok;
-  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(room.winners[prize])return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code);
+  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(room.winners[prize])return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code,n=>pickTickets(boss,n));
   who(names());
   extras(scoreList(),isHot(),(room.claims||[]).length);
   emojiBar(e=>shout(e,'👑 Boss'));
@@ -435,7 +461,7 @@ function update(){
     const info=document.createElement('div');info.className='info';
     const name=document.createElement('b');name.textContent=p.name;
     const sub=document.createElement('small');
-    sub.textContent='🎟️ '+plural(p.ok?p.tickets.length:howMany(p.want))+(!p.ok&&running()?' · watching, game running':'');
+    sub.textContent='🎟️ '+(p.pick?'choosing tickets…':plural(p.ok?p.tickets.length:howMany(p.want)))+(!p.ok&&running()?' · watching, game running':'');
     info.append(name,sub);
     if(p.ok){const st=document.createElement('small');st.style.display='block';st.textContent=activity(p);info.append(st)}
     d.append(info);
@@ -487,9 +513,11 @@ function hostRoom(){
       p.seen=Date.now();p.away=!!d.away;p.marks=Array.isArray(d.marks)?d.marks:[];
       conns[d.id]=c;
       update();c.send(stateFor(p));
+    }else if(d.type==='tickets'&&p&&p.ok){
+      pickTickets(p,d.n);
     }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
       if(Date.now()-(lastShout[d.id]||0)>2000){lastShout[d.id]=Date.now();shout(d.e,p.name)}
-    }else if(d.type==='claim'&&p&&p.ok&&PRIZES.includes(d.prize)&&!room.winners[d.prize]){
+    }else if(d.type==='claim'&&p&&p.ok&&active().includes(d.prize)&&!room.winners[d.prize]){
       const r=makeClaim(d.id,p,d.prize,d.marks,d.at);
       if(r==='banned')update(),broadcast();else if(r==='locked')c.send({type:'locked'});else if(r==='late')c.send({type:'late',prize:d.prize});else if(!r)c.send({type:'wait'});
     }
@@ -504,10 +532,10 @@ function missed(t,prize,calls){
 /* Full House opens when every other prize is won, or nobody can win it any more.
    room.houseAt = how many numbers had been called when it opened */
 function syncHouse(){
-  const players=Object.entries(room.players).filter(([,p])=>p.ok);
+  const players=Object.entries(room.players).filter(([,p])=>p.ok&&p.tickets.length);
   const open=prize=>players.filter(([id])=>!isBanned(id,prize)).flatMap(([,p])=>p.tickets);
   const done=prize=>room.winners[prize]||(players.length>0&&!(room.claims||[]).some(x=>x.prize===prize)&&open(prize).every(tk=>missed(tk.ticket,prize,room.called)));
-  if(!PRIZES.filter(z=>z!=='Full House').every(done))room.houseAt=null;
+  if(!active().filter(z=>z!=='Full House').every(done))room.houseAt=null;
   else if(room.houseAt==null)room.houseAt=room.called.length;
 }
 /* Full House can only be missed if it was already open when an earlier number was up */
@@ -548,7 +576,7 @@ function holdCountdown(){if(counting){counting=false;countdown(0);sendAll({type:
 function resume(bad,won){
   if(counting){counting=false;countdown(0);sendAll({type:'countdown',n:0})}
   clearInterval(auto);
-  if(bad){auto=setTimeout(()=>begin(()=>{callOne();if(!room.winners['Full House'])runCalls()},true),3000);say('Claim rejected. Countdown in 3 seconds…')}
+  if(bad){auto=setTimeout(()=>begin(()=>{callOne();if(!over())runCalls()},true),3000);say('Claim rejected. Countdown in 3 seconds…')}
   else if(won){auto=setTimeout(runCalls,3000);say('Next number in 8 seconds…')}
   else{runCalls();say('Next number in 5 seconds…')}
 }
@@ -560,7 +588,7 @@ function decide(k,yes){
     room.scores=room.scores||{};
     const sc=room.scores[x.id]||(room.scores[x.id]={name:p.name,pts:0});sc.pts+=POINTS[x.prize];
     room.claims=room.claims.filter(y=>y.prize!==x.prize);
-    if(x.prize==='Full House'){room.claims=[];stop()}
+    if(over()){room.claims=[];stop()}
   }else if(p&&!x.ok){
     room.banned=room.banned||{};(room.banned[x.id]=room.banned[x.id]||[]).push(x.prize);
     const tk=p.tickets[x.t|0],marks=x.marked||[],need=needed(tk.ticket,x.prize),called=n=>room.called.includes(n);
@@ -614,7 +642,9 @@ function who(list){$('who').textContent='👥 In the game ('+list.length+'): '+(
 function callOne(){
   if(room.claims?.length)return say('Check the claim first: Approve or Reject.');
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
-  if(!left.length||room.winners['Full House'])return stop();
+  if(!left.length||over())return stop();
+  /* anyone who has not picked by the first number gets the same count as last round */
+  if(!room.called.length)Object.values(room.players).forEach(p=>{if(p.pick){p.pick=false;deal(p)}});
   room.called.push(left[Math.random()*left.length|0]);
   const near=oneAway();
   room.hot=near.some(k=>!(room.seenHot||[]).includes(k))?room.called.length:0;room.seenHot=near;
@@ -631,13 +661,13 @@ function begin(then,again){
 function stop(){if(counting){counting=false;countdown(0);sendAll({type:'countdown',n:0})}clearInterval(auto);auto=null;$('call').textContent='▶️ Auto (5 sec)'}
 $('call').onclick=()=>{
   if(auto)return stop();
-  if(room.winners['Full House'])return say('Full House is won. Start a new round.');
+  if(over())return say('Game over. Start a new round.');
   const run=()=>{callOne();auto=setInterval(callOne,5000);$('call').textContent='⏸️ Thoda ruko'};
   if(room.called.length)return run();
   $('call').textContent='⏸️ Thoda ruko';begin(run);
 };
 $('next').onclick=()=>{
-  if(room.winners['Full House'])return say('Full House is won. Start a new round.');
+  if(over())return say('Game over. Start a new round.');
   if(counting)return;
   stop();
   if(room.called.length)callOne();else begin(callOne);
@@ -645,7 +675,7 @@ $('next').onclick=()=>{
 $('new').onclick=()=>{
   if(!confirm('Start a new round with new tickets?'))return;
   stop();room.called=[];room.winners={};room.claims=[];room.banned={};$('reject').hidden=true;room.hot=0;room.seenHot=[];room.round++;
-  Object.values(room.players).forEach(p=>{if(p.ok)deal(p)});
+  Object.values(room.players).forEach(p=>{if(p.ok){p.tickets=[];p.marks=[];p.pick=true}});
   update();broadcast();
 };
 $('point').onchange=()=>{
@@ -696,12 +726,21 @@ function render(s){
   }
   show(s.called,s.winners,s.round,s.nclaims);
   $('player').hidden=false;
-  paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code);
+  paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code,n=>{
+    me.tickets=n;store('housie-me',me);$('count').value=n;hostConn.send({type:'tickets',id:me.id,n});
+  });
 }
 /* Tickets and claim buttons, used by players and by the admin who plays */
-function paint(s,sendClaim,code){
+function paint(s,sendClaim,code,sendPick){
   const box=$('tickets');box.innerHTML='';
   const sheets=mySheets=[];
+  if(s.pick){
+    $('claimbar').innerHTML='';
+    const h=document.createElement('h3');h.textContent='🎟️ Naya round! How many tickets?';box.append(h);
+    [1,2].forEach(n=>{const b=button('🎟️ '+plural(n),()=>sendPick(n));b.style.cssText='font-size:1.2rem;font-weight:700;border:3px solid var(--accent)';box.append(b)});
+    const note=document.createElement('p');note.textContent='If you do not choose before the first number, you get '+plural(howMany(s.want))+' like last round.';box.append(note);
+    return;
+  }
   s.tickets.forEach((tk,k)=>{
     const key='housie-marks-'+code+'-'+s.round+'-'+tk.no;
     sheets[k]=load(key)||[];
@@ -728,7 +767,7 @@ function paint(s,sendClaim,code){
     box.append(paper);
   });
   const bar=$('claimbar');bar.innerHTML='';
-  PRIZES.filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>
+  (s.prizes||PRIZES).filter(p=>!s.winners[p]&&!(s.held||[]).includes(p)).forEach(prize=>
     {const gone=(s.missed||[]).includes(prize),locked=prize==='Full House'&&!s.house,no=(s.banned||[]).includes(prize);
       const b=button(no?'🚫 '+prize+' rejected':gone?'⏰ '+prize+' missed':locked?'🔒 '+prize:'✋ '+prize,()=>sendClaim(prize,sheets));b.disabled=no||gone||locked;bar.append(b)});
 }
@@ -777,7 +816,7 @@ function connect(){
       if(d.type==='rejected')return rejected(d);
       if(d.type==='denied')return deny(d.name,d.prize);
       if(d.type==='countdown')return countdown(Math.min(5,d.n|0),d.again);
-      if(d.type==='state'){if(!d.watch&&Date.now()>holdMsg)say('You are in. Tap numbers as they are called.');render(d)}
+      if(d.type==='state'){if(!d.watch&&Date.now()>holdMsg)say(d.pick?'Choose your tickets for the new round.':'You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='lobby'){document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='emoji')fly(d.e,d.name);
       else if(d.type==='late')holdMsg=Date.now()+6000,say(tooLate(d.prize));
