@@ -163,7 +163,7 @@ body.chatting{padding-bottom:200px}
 <div id="pause" role="alert" hidden></div>
 <p id="msg" aria-live="polite"></p>
 <section id="game" hidden>
-<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label> <button id="sound" style="padding:3px 8px"></button></p>
+<p><label>🔊 Awaaz <select id="lang"><option value="">Off</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label> <button id="sound" style="padding:3px 8px"></button> <button id="test" style="padding:3px 8px">🔊 Test</button></p>
 <p id="pot" hidden></p>
 <div id="strip" hidden></div>
 <button id="more" hidden></button>
@@ -315,7 +315,7 @@ function speak(n){
   const find=c=>voices.find(v=>v.lang.replace('_','-').startsWith(c));
   const v=find(lang.slice(0,2))||(mr?find('hi'):null);
   u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.85;
-  speechSynthesis.cancel();speechSynthesis.speak(u);
+  say_(u);
 }
 const DIALOGS=['अरे भाई, नंबर आया है, तूफान नहीं! 😎','आज किस्मत अपनी गली में घूम रही है! 🕺','टिकट संभालो, असली पिक्चर अभी बाकी है! 🎬','एक नंबर और, फिर पार्टी पक्की! 🍕','दिल थाम के बैठो, अगला नंबर आ रहा है! 💓','जिसका नंबर कटा, उसका सीना चौड़ा! 💪','सो मत जाना हीरो, वरना इनाम गया! 😴','मोहल्ले में शोर है, कोई जीतने वाला है! 📣'];
 function party(){
@@ -327,7 +327,41 @@ $('lang').value=load('housie-lang')||'';
 $('lang').onchange=()=>{store('housie-lang',$('lang').value);lastSpoken=Number($('num').textContent)||0;speak(lastSpoken||1)};
 /* Sounds are made in the browser, so no audio files are needed */
 let audio,soundOn=load('housie-sound')!==false,lastClaims=null;
-addEventListener('pointerdown',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}});
+/* iPhone Safari only allows sound after a real tap (a finger-down is not enough), so unlock both kinds of sound on the first tap */
+let unlocked=false;
+function unlockSound(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} /* play even with the iPhone on silent */
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    if(audio.state!=='running'){audio.resume();const src=audio.createBufferSource();src.buffer=audio.createBuffer(1,1,22050);src.connect(audio.destination);src.start(0)}
+  }catch(e){}
+  if(!unlocked&&window.speechSynthesis){unlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}
+}
+['touchend','pointerup','click','keydown'].forEach(t=>addEventListener(t,unlockSound,true));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){audio?.resume();window.speechSynthesis?.resume()}});
+/* cancel() with nothing playing can swallow the next line on iPhone, and speech can stay paused after a screen lock */
+let annUntil=0,speaking;
+function say_(u){
+  const v=speechSynthesis;speaking=u; /* keep hold of it, or Safari may drop it half way */
+  if(Date.now()<annUntil){v.resume();v.speak(u);return} /* wait behind the announcement */
+  if(v.speaking||v.pending){v.cancel();setTimeout(()=>{v.resume();v.speak(u)},100)}
+  else{v.resume();v.speak(u)}
+}
+/* Game start and winner announcements: always Marathi, whatever the Awaaz choice. Sound off mutes them */
+function announceMr(text){
+  if(!soundOn||!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(text),voices=speechSynthesis.getVoices();
+  const find=c=>voices.find(v=>v.lang.replace('_','-').startsWith(c));
+  const v=find('mr')||find('hi'); /* a Hindi voice can read Marathi text */
+  u.lang=v?v.lang:'mr-IN';if(v)u.voice=v;u.pitch=1.25;u.rate=.95;
+  say_(u);
+  annUntil=Date.now()+Math.min(9000,1500+text.length*90);
+  u.onend=()=>{if(speaking===u)annUntil=0};
+}
+window.speechSynthesis?.getVoices(); /* ask early, the list loads late on some phones */
+const START_LINES=['भावांनो, गेम सुरू होत आहे, जरा लक्ष द्या!','मंडळी, तिकीट सांभाळा! गेम सुरू होतोय, आता गप्पा बंद!','ऐका हो ऐका! हाउझी सुरू होतेय, झोपलेल्यांना उठवा!'];
+const PRIZE_MR={'Top 5':'पहिले पाच','Corners':'चार कोपरे','Top line':'वरची ओळ','Middle line':'मधली ओळ','Bottom line':'खालची ओळ','Full House':'फुल हाऊस'};
+const WIN_LINES=['अरे वा {n}! एकदम कडक! बक्षीस, {p}! आता पार्टी पक्की!','टाळ्या वाजवा मंडळी! {p} चे विजेते, {n}!','बापरे! {n} चं नशीब आज फुल स्पीडमध्ये आहे! {p} खिशात!','अभिनंदन {n}! बक्षीस, {p}! वडापाव कधी देणार?'];
 function burst(at,len,freq,vol){
   const buf=audio.createBuffer(1,audio.sampleRate*len,audio.sampleRate),d=buf.getChannelData(0);
   for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
@@ -349,14 +383,13 @@ function fanfare(){
   [523,659,784,1047].forEach(f=>bell(f,.42,1.4,.15)); /* final chord */
   [1568,2093,2637].forEach((f,i)=>bell(f,.75+i*.1,.5,.08)); /* sparkle */
 }
-/* Says who won. Uses the chosen voice language, or English when Awaaz is Off; Sound off mutes it */
+/* Says who won, in Marathi. Shared prizes name every winner */
 function sayWinners(list){
-  if(!soundOn||!window.speechSynthesis)return;
-  const lang=$('lang').value||'en-IN';
-  const text=list.map(([prize,name])=>[prize,plain(name)]).map(([prize,name])=>({'en-IN':name+' won the '+prize+'!','hi-IN':prize+' के विजेता हैं '+name+'!','mr-IN':prize+' चे विजेते आहेत '+name+'!'})[lang]).join(' ');
-  const u=new SpeechSynthesisUtterance(text),v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
-  u.lang=v?v.lang:lang;if(v)u.voice=v;u.rate=.9;
-  speechSynthesis.cancel();speechSynthesis.speak(u);
+  const prizes=[...new Set(list.map(x=>x[0]))];
+  announceMr(prizes.map((z,i)=>{
+    const who=list.filter(x=>x[0]===z).map(x=>plain(x[1])).join(' आणि ');
+    return WIN_LINES[(seenRound+PRIZES.indexOf(z)+i)%WIN_LINES.length].replace('{n}',who).replace('{p}',PRIZE_MR[z]||z);
+  }).join(' '));
 }
 const LOCKED='🔒 Full House opens after all other prizes are finished.';
 const tooLate=prize=>'⏰ Too late! You missed '+prize+': claim before the next number.';
@@ -374,6 +407,7 @@ function countdown(n,again){
   if(n<1)return;
   hideResult(); /* the next game is starting */
   box.textContent=again?'▶️ Game phir se shuru!':'🎬 Game shuru ho raha hai!';
+  if(n===5&&!again)announceMr(START_LINES[seenRound%START_LINES.length]);
   const b=document.createElement('b');b.textContent=n;box.append(b);
   beep(n===1?1047:660,.3);
   countTimer=setTimeout(()=>countdown(n-1,again),1000);
@@ -399,7 +433,13 @@ function deny(name,prize){
 }
 const isBanned=(id,prize)=>!!room.banned?.[id]?.includes(prize);
 const soundLabel=()=>$('sound').textContent=soundOn?'🔔 Sound on':'🔕 Sound off';
-soundLabel();$('sound').onclick=()=>{soundOn=!soundOn;store('housie-sound',soundOn);soundLabel()};
+soundLabel();$('sound').onclick=()=>{soundOn=!soundOn;store('housie-sound',soundOn);soundLabel();if(!soundOn&&annUntil){annUntil=0;window.speechSynthesis?.cancel()}};
+$('test').onclick=()=>{
+  beep(880,.3);
+  if(!$('lang').value){say('🔇 Awaaz is Off. Choose a language to hear the numbers.');holdMsg=Date.now()+5000;return}
+  speak(Number($('num').textContent)||1);
+  say('🔊 No sound? Turn up the volume, switch off silent mode and open the link in Safari.');holdMsg=Date.now()+6000;
+};
 /* Emoji taunts */
 const EMOJIS=['😂','🔥','😭','😎','👏'];
 function fly(e,name){
