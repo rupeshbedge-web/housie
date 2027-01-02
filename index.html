@@ -147,24 +147,12 @@ body.chatting{padding-bottom:200px}
 #welcome .ride{position:absolute;top:56%;left:100%;font-size:4.5rem;white-space:nowrap;animation:ride 3s linear forwards}
 @keyframes ride{to{left:-11rem}}
 @media(prefers-reduced-motion:reduce){#welcome .hello{animation:none}#welcome .ride{animation:none;left:calc(50% - 4.5rem)}}
-.sheets{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px} /* left and right side, like a printed page */
-.sheet>b{font-size:.9rem}
-.sheet{display:flex;flex-direction:column;gap:6px;align-content:start}
-#tickets>.sheets:last-child{margin-bottom:230px} /* the last tickets can be scrolled above the chat box */
-#tickets button.pickt{display:block;width:100%;min-width:0;margin:0;padding:2px;background:var(--tk);color:#111;border:3px solid transparent;border-radius:8px;opacity:1}
-#tickets button.pickt:disabled{opacity:.62}
-#tickets button.pickt.can{border-color:#2b8a3e}
-#tickets button.pickt.mine{opacity:1;border-color:#e8590c;box-shadow:0 0 0 3px #e8590c}
-.pickt .pt{display:block;font-size:.72rem;font-weight:700;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pickt .pg{display:grid;grid-template-columns:repeat(9,minmax(0,1fr))}
-.pickt i{font:bold .74rem Arial,sans-serif;letter-spacing:-.03em;font-style:normal;border:1px solid #8a7a20;min-height:22px;line-height:22px}
-#tickets button.autopick{font-size:1.15rem;font-weight:800;border:3px solid var(--accent)}
 </style>
 </head>
 <body>
 <main>
 <h1>MAROL BOYS HOUSIE GAMES</h1>
-<small>Version 35</small>
+<small>Version 37</small>
 <div class="fun" aria-hidden="true"><span>😎</span><span>🤣</span><span>🥳</span><span>🐒</span><span>💰</span></div>
 <p><b>Number aaya kya? Jaldi mark karo, warna dost jeet jayega! 😜</b></p>
 <section id="home">
@@ -658,115 +646,17 @@ function prizePicker(){
   });
 }
 const names=()=>Object.values(room.players).filter(p=>p.ok).map(p=>p.name);
-const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names(),pause:!!room.pause,chat:chatLog()}:({type:'state',show:shownList(),share:sharing(),split:splitShown(),payout:payout(),chat:chatLog(),pause:!!room.pause,watch:!p.ok,who:names(),called:room.called,prizes:active(),winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,choosing:!!p.choosing&&!room.called.length,redo:!!(p.ok&&!p.choosing&&!p.pick&&p.tickets?.length&&!room.called.length),sheet:p.ok&&p.choosing&&!room.called.length?sheetFor(p):null,pick:!!p.pick,next:p.next||0,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
+const stateFor=p=>!p.ok&&!running()?{type:'lobby',who:names(),pause:!!room.pause,chat:chatLog()}:({type:'state',show:shownList(),share:sharing(),split:splitShown(),payout:payout(),chat:chatLog(),pause:!!room.pause,watch:!p.ok,who:names(),called:room.called,prizes:active(),winners:room.winners,held:(room.claims||[]).map(x=>x.prize),tickets:p.tickets,pick:!!p.pick,next:p.next||0,want:p.want,name:p.name,missed:PRIZES.filter(z=>p.tickets?.length&&p.tickets.every(tk=>lost(tk.ticket,z,room.called))),house:room.houseAt!=null,banned:PRIZES.filter(z=>(room.players&&Object.keys(room.players).some(i=>room.players[i]===p&&isBanned(i,z)))),total:totalPoints(),point:perTicket(),scores:scoreList(),hot:isHot(),nclaims:(room.claims||[]).length,claimed:(room.claims||[]).filter(x=>room.players[x.id]===p).map(x=>({no:p.tickets?.[x.t|0]?.no,prize:x.prize})),round:room.round});
 const MAX_TICKETS=2;
 const howMany=n=>Math.min(MAX_TICKETS,Math.max(1,n|0));
 const plural=n=>n+(n>1?' tickets':' ticket');
-/* A full sheet: 6 tickets that together hold every number from 1 to 90 exactly once */
-function fullSheet(){
-  const size=c=>c===0?9:c===8?11:10;
-  let n;
-  for(;;){
-    n=Array.from({length:6},()=>Array(9).fill(1));
-    const left=Array.from({length:9},(_,c)=>size(c)-6),room6=Array(6).fill(6);
-    let ok=true;
-    for(const c of [8,...shuffle([0,1,2,3,4,5,6,7])]){
-      while(left[c]&&ok){
-        const can=shuffle([0,1,2,3,4,5]).filter(t=>room6[t]&&n[t][c]<3).sort((x,y)=>room6[y]-room6[x]);
-        if(!can.length){ok=false;break}
-        n[can[0]][c]++;room6[can[0]]--;left[c]--;
-      }
-    }
-    if(ok)break;
-  }
-  const pool=Array.from({length:9},(_,c)=>shuffle(Array.from({length:size(c)},(_,i)=>(c?c*10:1)+i)));
-  return n.map(counts=>{
-    /* rows: 5 numbers each; fill the fullest columns first, into the emptiest rows */
-    const need=[5,5,5],cells=Array(27).fill(0);
-    shuffle([0,1,2,3,4,5,6,7,8]).sort((x,y)=>counts[y]-counts[x]).forEach(c=>{
-      const rows=shuffle([0,1,2]).sort((x,y)=>need[y]-need[x]).slice(0,counts[c]).sort();
-      const nums=pool[c].splice(0,counts[c]).sort((x,y)=>x-y);
-      rows.forEach((r,i)=>{cells[r*9+c]=nums[i];need[r]--});
-    });
-    return cells;
-  });
-}
-const free=t=>!t.owner||!room.players[t.owner];
-/* the tickets directly above and below, on the same sheet */
-const near=i=>[i-1,i+1].filter(j=>j>=0&&j<room.sheets.length&&Math.floor(j/6)===Math.floor(i/6));
-const pairs=()=>room.sheets.some((t,i)=>free(t)&&near(i).some(j=>free(room.sheets[j])));
-const idOf=p=>Object.keys(room.players).find(id=>room.players[id]===p);
-function addSheet(){
-  const color=COLORS[Math.floor(room.sheets.length/12)%COLORS.length];
-  fullSheet().forEach(cells=>room.sheets.push({no:'A'+String(++room.count).padStart(2,'0'),cells,color,owner:null}));
-}
-/* A page is 2 sheets (12 tickets). A new page opens when the last one is fully taken,
-   or when someone wants 2 tickets and no two free ones are left one above the other */
-const PAGE=12;
-const addPage=()=>{addSheet();addSheet()};
-function moreSheets(){
-  room.sheets=room.sheets||[];
-  if(!room.sheets.length||!room.sheets.slice(-PAGE).some(free))addPage();
-  if(Object.values(room.players).some(p=>p.ok&&p.choosing&&howMany(p.want)>1&&!p.tickets.length)&&!pairs())addPage();
-}
-const release=p=>{const id=idOf(p);(room.sheets||[]).forEach(t=>{if(t.owner===id)t.owner=null});p.tickets=[]};
-/* the player now chooses tickets from the sheets */
-function deal(p){release(p);p.choosing=true;p.marks=[];moreSheets()}
-function own(p,i){
-  const t=room.sheets[i];t.owner=idOf(p);
-  p.tickets.push({ticket:t.cells,color:t.color,no:t.no});
-  if(p.tickets.length>=howMany(p.want))p.choosing=false;
-}
-/* which sheet positions may this player tap now */
-function allowed(p){
-  const open=room.sheets.map((t,i)=>free(t)?i:-1).filter(i=>i>=0);
-  if(howMany(p.want)<2)return open;
-  if(!p.tickets.length)return open.filter(i=>near(i).some(j=>free(room.sheets[j])));
-  const first=room.sheets.findIndex(t=>t.no===p.tickets[0].no);
-  return near(first).filter(j=>free(room.sheets[j]));
-}
-function take(p,no){
-  if(!p.ok||!p.choosing||room.called.length)return;
-  if(no===-1){assign(p,true);moreSheets();update();broadcast();return} /* auto pick */
-  const i=room.sheets.findIndex(t=>t.no===no);
-  if(allowed(p).includes(i)){own(p,i);moreSheets()}
-  update();broadcast();
-}
-function retake(p){if(!p.ok||room.called.length)return;deal(p);update();broadcast()}
-/* anyone still choosing when the game starts gets tickets given */
-function assign(p,random){
-  if(!p.choosing)return;
-  moreSheets();
-  if(p.tickets.length&&!allowed(p).length)release(p);
-  while(p.choosing){
-    if(!allowed(p).length){release(p);addPage()}
-    const can=allowed(p);own(p,can[random?Math.random()*can.length|0:0]);
-  }
-}
-const finishChoosing=()=>Object.values(room.players).forEach(p=>{if(p.ok)assign(p,false)});
-/* the sheets as one player sees them */
-const sheetFor=p=>{const id=idOf(p),can=allowed(p);return room.sheets.map((t,i)=>({no:t.no,color:t.color,cells:t.cells,mine:t.owner===id,by:free(t)?'':plain(room.players[t.owner].name),can:can.includes(i)}))};
-function drawSheets(s,box,sendTake){
-  const have=s.tickets.length,want=howMany(s.want);
-  const h=document.createElement('h3');h.textContent='🎟️ Choose your ticket: '+have+' of '+want+' picked';box.append(h);
-  const auto=button(have?'⚡ Auto pick the second':'⚡ Auto pick for me',()=>sendTake(-1));auto.className='autopick';box.append(auto);
-  const or=document.createElement('p');or.textContent='or ✋ choose yourself from the page below';box.append(or);
-  if(want>1){const tip=document.createElement('p');tip.textContent=have?'Now pick the ticket just above or below yours, on the same side.':'Take both from one side: left or right. The second must be just above or below the first.';box.append(tip)}
-  if(have)box.append(button('↩️ Change my pick',()=>sendTake(0)));
-  /* show the pages that still have something for this player, and always the newest */
-  for(let start=0;start<s.sheet.length;start+=12){
-    const page=s.sheet.slice(start,start+12);
-    if(start+12<s.sheet.length&&!page.some(t=>t.can||t.mine))continue;
-    const title=document.createElement('h3');title.textContent='📖 Page '+(start/12+1);box.append(title);
-    const all=document.createElement('div');all.className='sheets';
-    page.forEach((t,i)=>{
-      if(i%6===0){const col=document.createElement('div');col.className='sheet';const side=document.createElement('b');side.textContent=i?'Right side ➡️':'⬅️ Left side';col.append(side);all.append(col)}
-      const b=button('',()=>sendTake(t.no));b.className='pickt'+(t.mine?' mine':t.by?' taken':t.can?' can':'');b.disabled=!t.can;b.style.setProperty('--tk',t.color);
-      const top=document.createElement('span');top.className='pt';top.textContent='No. '+t.no+(t.mine?' · ✅ Yours':t.by?' · 🔒 '+t.by:'');b.append(top);
-      const g=document.createElement('span');g.className='pg';t.cells.forEach(n=>{const c=document.createElement('i');c.textContent=n||'';g.append(c)});b.append(g);
-      all.lastChild.append(b);
-    });
-    box.append(all);
+/* Tickets are dealt at once (2 unless the player asked for 1). One player's tickets never share a number */
+function deal(p){
+  const cols=shuffle([...COLORS]),used=new Set();p.tickets=[];p.marks=[];
+  for(let i=0;i<howMany(p.want);i++){
+    const cells=ticket(used);cells.forEach(n=>n&&used.add(n));
+    const color=cols[i];
+    p.tickets.push({ticket:cells,color,no:'A'+String(++room.count).padStart(2,'0')});
   }
 }
 /* Total points of the game: every confirmed ticket counts once. The admin hands out prizes himself */
@@ -817,7 +707,6 @@ function splitForm(){
 /* before the first number: everyone gets tickets, and the split must match the total */
 function readyToStart(){
   Object.values(room.players).forEach(p=>{if(p.pick){p.pick=false;deal(p)}});
-  finishChoosing();
   update();broadcast();
   if(!room.split)return confirm('Points are not split between prizes yet. Start anyway?');
   if(splitSum()!==totalPoints()){say('⚠️ Total is '+totalPoints()+' but the split is '+splitSum()+'. Change it and tap "Set and show everyone".');return false}
@@ -849,7 +738,7 @@ function update(){
   $('pending').after($('player'));
   document.body.classList.toggle('bossplays',!!boss?.ok);
   $('bossjoin').hidden=!!boss;$('player').hidden=!boss?.ok;
-  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(!canClaim(prize))return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code,n=>pickTickets(boss,n),no=>no?take(boss,no):retake(boss));
+  if(boss?.ok)paint(stateFor(boss),(prize,marks)=>{if(!canClaim(prize))return;const r=makeClaim('boss',boss,prize,marks);if(r==='late')say(tooLate(prize));if(r==='locked')say(LOCKED)},room.code,n=>pickTickets(boss,n));
   results({admin:true,share:sharing(),split:splitShown(),payout:payout(),called:room.called,winners:room.winners,round:room.round,prizes:active(),seat:!!boss?.ok,pick:boss?.pick,next:boss?.next,want:boss?.want,sendPick:n=>pickTickets(boss,n)});
   showPause(!!room.pause);
   chatOut=t=>postChat('boss',room.players.boss?.name||'👑 Boss',t);showChat(chatLog());
@@ -865,7 +754,7 @@ function update(){
     const info=document.createElement('div');info.className='info';
     const name=document.createElement('b');name.textContent=p.name;
     const sub=document.createElement('small');
-    sub.textContent='🎟️ '+(p.pick||p.choosing?'choosing tickets…':plural(p.ok?p.tickets.length:howMany(p.want)))+(!p.ok&&running()?' · watching, game running':'');
+    sub.textContent='🎟️ '+(p.pick?'choosing tickets…':plural(p.ok?p.tickets.length:howMany(p.want)))+(!p.ok&&running()?' · watching, game running':'');
     info.append(name,sub);
     if(p.ok){const st=document.createElement('small');st.style.display='block';st.textContent=activity(p);info.append(st)}
     d.append(info);
@@ -902,6 +791,8 @@ const broadcast=()=>Object.entries(room.players).forEach(([id,p])=>conns[id]?.se
 function startAdmin(){
   room=load('housie-admin2')||{code:rand(),called:[],winners:{},players:{},round:1,count:0};
   Object.values(room.players).forEach(p=>{if(p.ok&&!p.tickets){p.tickets=[{ticket:p.ticket,color:p.color,no:p.no}];p.want=1}});
+  /* a saved game may have players who were still picking: give them tickets */
+  delete room.sheets;Object.values(room.players).forEach(p=>{if(p.ok&&(p.choosing||!p.tickets.length))deal(p);delete p.choosing});
   $('admin').hidden=false;update();say('Opening room…');
   hostRoom();
 }
@@ -928,8 +819,6 @@ function hostRoom(){
       update();c.send(stateFor(p));
     }else if(d.type==='tickets'&&p&&p.ok){
       pickTickets(p,d.n);
-    }else if(d.type==='take'&&p){
-      d.no?take(p,d.no):retake(p);
     }else if(d.type==='chat'&&p){
       postChat(d.id,p.name,d.text);
     }else if(d.type==='emoji'&&p&&p.ok&&EMOJIS.includes(d.e)){
@@ -1080,7 +969,7 @@ function callOne(){
   const left=Array.from({length:90},(_,i)=>i+1).filter(n=>!room.called.includes(n));
   if(!left.length||over())return stop();
   /* anyone who has not picked by the first number gets the same count as last round */
-  if(!room.called.length){Object.values(room.players).forEach(p=>{if(p.pick){p.pick=false;deal(p)}});finishChoosing()}
+  if(!room.called.length){Object.values(room.players).forEach(p=>{if(p.pick){p.pick=false;deal(p)}})}
   if(!room.called.length)room.chat=[];
   room.called.push(left[Math.random()*left.length|0]);
   const near=oneAway();
@@ -1130,7 +1019,7 @@ $('splitSet').onclick=()=>{
 };
 $('new').onclick=()=>{
   if(!confirm('Start a new game? All players will be removed and must open the link and join again.'))return;
-  stop();room.pause=null;room.winnerIds={};room.chat=[];room.called=[];room.winners={};room.claims=[];room.shown=[];room.houseWinners=[];room.shareUntil=0;room.banned={};$('reject').hidden=true;room.hot=0;room.seenHot=[];room.round++;room.sheets=[];room.count=0;
+  stop();room.pause=null;room.winnerIds={};room.chat=[];room.called=[];room.winners={};room.claims=[];room.shown=[];room.houseWinners=[];room.shareUntil=0;room.banned={};$('reject').hidden=true;room.hot=0;room.seenHot=[];room.round++;delete room.sheets;room.count=0;
   /* everyone who played leaves the room; scores stay under their phone's id */
   Object.entries(room.players).forEach(([id,p])=>{if(p.ok){conns[id]?.send({type:'finished'});delete room.players[id];delete conns[id]}});
   update();broadcast();
@@ -1182,11 +1071,11 @@ function render(s){
   show(s.called,s.winners,s.round,s.nclaims||s.share);
   $('player').hidden=false;
   const sendPick=n=>{me.tickets=n;store('housie-me',me);$('count').value=n;hostConn.send({type:'tickets',id:me.id,n})};
-  paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code,sendPick,no=>hostConn.send({type:'take',id:me.id,no}));
+  paint(s,(prize,marks)=>hostConn.send({type:'claim',id:me.id,prize,marks,at:s.called.length}),me.code,sendPick);
   results({share:s.share,split:s.split,payout:s.payout,called:s.called,winners:s.winners,round:s.round,prizes:s.prizes,seat:true,pick:s.pick,next:s.next,want:s.want,sendPick});
 }
 /* Tickets and claim buttons, used by players and by the admin who plays */
-function paint(s,sendClaim,code,sendPick,sendTake){
+function paint(s,sendClaim,code,sendPick){
   const box=$('tickets');box.innerHTML='';
   const sheets=mySheets=[];
   if(s.pick){
@@ -1196,8 +1085,6 @@ function paint(s,sendClaim,code,sendPick,sendTake){
     const note=document.createElement('p');note.textContent='If you do not choose before the first number, you get '+plural(howMany(s.want))+' like last round.';box.append(note);
     return;
   }
-  if(s.choosing&&s.sheet){$('claimbar').innerHTML='';drawSheets(s,box,sendTake);return}
-  if(s.redo)box.append(button('🔁 Change tickets (before start)',()=>sendTake(0)));
   s.tickets.forEach((tk,k)=>{
     const key='housie-marks-'+code+'-'+s.round+'-'+tk.no;
     sheets[k]=load(key)||[];
@@ -1285,7 +1172,7 @@ function connect(){
         document.body.classList.remove('playing');$('pop').hidden=true;$('game').hidden=true;$('home').hidden=false;
         say('🏁 Game finished. Click the game link again, or tap Join, to play the next one.');holdMsg=Date.now()+5000;return;
       }
-      if(d.type==='state'){gotRound=d.round;if(!d.watch&&Date.now()>holdMsg)say(d.pick?'Choose your tickets for the new round.':d.choosing?'You are in. Choose your ticket below.':'You are in. Tap numbers as they are called.');render(d)}
+      if(d.type==='state'){gotRound=d.round;if(!d.watch&&Date.now()>holdMsg)say(d.pick?'Choose your tickets for the new round.':'You are in. Tap numbers as they are called.');render(d)}
       else if(d.type==='lobby'){chatOut=text=>hostConn.send({type:'chat',id:me.id,text});showChat(d.chat);hideResult();showPause(d.pause);document.body.classList.remove('playing');$('game').hidden=true;$('home').hidden=false;say('Waiting for the admin to allow you… In the game: '+(d.who.join(', ')||'no one yet'))}
       else if(d.type==='emoji')fly(d.e,d.name);
       else if(d.type==='chat')showChat(d.list);
